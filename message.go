@@ -635,4 +635,6 @@ type MessageInteractionMetadata struct {
 	// Metadata for interaction that was used to open a modal.
 	// NOTE: present only on modal submit interactions.
 	TriggeringInteractionMetadata *MessageInteractionMetadata `json:"triggering_interaction_metadata,omitempty"`
+	TargetUser                    *User                       `json:"target_user,omitempty"`
+	TargetMessageID               string                      `json:"target_message_id,omitempty"`
 }

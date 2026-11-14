@@ -3089,20 +3089,34 @@ func (s *Session) ApplicationCommandPermissionsEdit(appID, guildID, cmdID string
 // interaction : Interaction instance.
 // resp        : Response message data.
 func (s *Session) InteractionRespond(interaction *Interaction, resp *InteractionResponse, options ...RequestOption) error {
-	endpoint := EndpointInteractionResponse(interaction.ID, interaction.Token)
+	_, err := s.sendInteractionResponse(EndpointInteractionResponse(interaction.ID, interaction.Token), resp, options)
+	return err
+}
+
+func (s *Session) InteractionRespondWithResponse(interaction *Interaction, resp *InteractionResponse, options ...RequestOption) (*InteractionCallbackResponse, error) {
+	body, err := s.sendInteractionResponse(EndpointInteractionResponse(interaction.ID, interaction.Token)+"?with_response=true", resp, options)
+	if err != nil {
+		return nil, err
+	}
+
+	var callback *InteractionCallbackResponse
+	err = unmarshal(body, &callback)
+	return callback, err
+}
+
+func (s *Session) sendInteractionResponse(endpoint string, resp *InteractionResponse, options []RequestOption) ([]byte, error) {
+	bucketID := strings.SplitN(endpoint, "?", 2)[0]
 
 	if resp.Data != nil && len(resp.Data.Files) > 0 {
 		contentType, body, err := MultipartBodyWithJSON(resp, resp.Data.Files)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
-		_, err = s.RequestRaw("POST", endpoint, contentType, body, endpoint, 0, options...)
-		return err
+		return s.RequestRaw("POST", endpoint, contentType, body, bucketID, 0, options...)
 	}
 
-	_, err := s.RequestWithBucketID("POST", endpoint, *resp, endpoint, options...)
-	return err
+	return s.RequestWithBucketID("POST", endpoint, *resp, bucketID, options...)
 }
 
 // InteractionResponse gets the response to an interaction.
