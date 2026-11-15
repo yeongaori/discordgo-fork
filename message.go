@@ -23,26 +23,44 @@ type MessageType int
 
 // Block contains the valid known MessageType values
 const (
-	MessageTypeDefault                               MessageType = 0
-	MessageTypeRecipientAdd                          MessageType = 1
-	MessageTypeRecipientRemove                       MessageType = 2
-	MessageTypeCall                                  MessageType = 3
-	MessageTypeChannelNameChange                     MessageType = 4
-	MessageTypeChannelIconChange                     MessageType = 5
-	MessageTypeChannelPinnedMessage                  MessageType = 6
-	MessageTypeGuildMemberJoin                       MessageType = 7
-	MessageTypeUserPremiumGuildSubscription          MessageType = 8
-	MessageTypeUserPremiumGuildSubscriptionTierOne   MessageType = 9
-	MessageTypeUserPremiumGuildSubscriptionTierTwo   MessageType = 10
-	MessageTypeUserPremiumGuildSubscriptionTierThree MessageType = 11
-	MessageTypeChannelFollowAdd                      MessageType = 12
-	MessageTypeGuildDiscoveryDisqualified            MessageType = 14
-	MessageTypeGuildDiscoveryRequalified             MessageType = 15
-	MessageTypeThreadCreated                         MessageType = 18
-	MessageTypeReply                                 MessageType = 19
-	MessageTypeChatInputCommand                      MessageType = 20
-	MessageTypeThreadStarterMessage                  MessageType = 21
-	MessageTypeContextMenuCommand                    MessageType = 23
+	MessageTypeDefault                                 MessageType = 0
+	MessageTypeRecipientAdd                            MessageType = 1
+	MessageTypeRecipientRemove                         MessageType = 2
+	MessageTypeCall                                    MessageType = 3
+	MessageTypeChannelNameChange                       MessageType = 4
+	MessageTypeChannelIconChange                       MessageType = 5
+	MessageTypeChannelPinnedMessage                    MessageType = 6
+	MessageTypeGuildMemberJoin                         MessageType = 7
+	MessageTypeUserPremiumGuildSubscription            MessageType = 8
+	MessageTypeUserPremiumGuildSubscriptionTierOne     MessageType = 9
+	MessageTypeUserPremiumGuildSubscriptionTierTwo     MessageType = 10
+	MessageTypeUserPremiumGuildSubscriptionTierThree   MessageType = 11
+	MessageTypeChannelFollowAdd                        MessageType = 12
+	MessageTypeGuildDiscoveryDisqualified              MessageType = 14
+	MessageTypeGuildDiscoveryRequalified               MessageType = 15
+	MessageTypeGuildDiscoveryGracePeriodInitialWarning MessageType = 16
+	MessageTypeGuildDiscoveryGracePeriodFinalWarning   MessageType = 17
+	MessageTypeThreadCreated                           MessageType = 18
+	MessageTypeReply                                   MessageType = 19
+	MessageTypeChatInputCommand                        MessageType = 20
+	MessageTypeThreadStarterMessage                    MessageType = 21
+	MessageTypeGuildInviteReminder                     MessageType = 22
+	MessageTypeContextMenuCommand                      MessageType = 23
+	MessageTypeAutoModerationAction                    MessageType = 24
+	MessageTypeRoleSubscriptionPurchase                MessageType = 25
+	MessageTypeInteractionPremiumUpsell                MessageType = 26
+	MessageTypeStageStart                              MessageType = 27
+	MessageTypeStageEnd                                MessageType = 28
+	MessageTypeStageSpeaker                            MessageType = 29
+	MessageTypeStageRaiseHand                          MessageType = 30
+	MessageTypeStageTopic                              MessageType = 31
+	MessageTypeGuildApplicationPremiumSubscription     MessageType = 32
+	MessageTypeGuildIncidentAlertModeEnabled           MessageType = 36
+	MessageTypeGuildIncidentAlertModeDisabled          MessageType = 37
+	MessageTypeGuildIncidentReportRaid                 MessageType = 38
+	MessageTypeGuildIncidentReportFalseAlarm           MessageType = 39
+	MessageTypePurchaseNotification                    MessageType = 44
+	MessageTypePollResult                              MessageType = 46
 )
 
 // A Message stores all data related to a specific Discord message.
@@ -161,7 +179,73 @@ type Message struct {
 
 	// A poll object.
 	Poll *Poll `json:"poll"`
+
+	Nonce MessageNonce `json:"nonce,omitempty"`
+
+	ApplicationID string `json:"application_id,omitempty"`
+
+	Position int `json:"position,omitempty"`
+
+	RoleSubscriptionData *MessageRoleSubscriptionData `json:"role_subscription_data,omitempty"`
+
+	Resolved *ApplicationCommandInteractionDataResolved `json:"resolved,omitempty"`
+
+	Call *MessageCall `json:"call,omitempty"`
+
+	SharedClientTheme *MessageSharedClientTheme `json:"shared_client_theme,omitempty"`
 }
+
+type MessageNonce string
+
+func (n *MessageNonce) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		var text string
+		if err := json.Unmarshal(data, &text); err != nil {
+			return err
+		}
+		*n = MessageNonce(text)
+		return nil
+	}
+	if string(data) == "null" {
+		*n = ""
+		return nil
+	}
+	var number json.Number
+	if err := json.Unmarshal(data, &number); err != nil {
+		return err
+	}
+	*n = MessageNonce(number.String())
+	return nil
+}
+
+type MessageCall struct {
+	Participants   []string   `json:"participants"`
+	EndedTimestamp *time.Time `json:"ended_timestamp,omitempty"`
+}
+
+type MessageRoleSubscriptionData struct {
+	RoleSubscriptionListingID string `json:"role_subscription_listing_id"`
+	TierName                  string `json:"tier_name"`
+	TotalMonthsSubscribed     int    `json:"total_months_subscribed"`
+	IsRenewal                 bool   `json:"is_renewal"`
+}
+
+type MessageSharedClientTheme struct {
+	Colors        []string       `json:"colors"`
+	GradientAngle int            `json:"gradient_angle"`
+	BaseMix       int            `json:"base_mix"`
+	BaseTheme     *BaseThemeType `json:"base_theme,omitempty"`
+}
+
+type BaseThemeType int
+
+const (
+	BaseThemeTypeUnset    BaseThemeType = 0
+	BaseThemeTypeDark     BaseThemeType = 1
+	BaseThemeTypeLight    BaseThemeType = 2
+	BaseThemeTypeDarker   BaseThemeType = 3
+	BaseThemeTypeMidnight BaseThemeType = 4
+)
 
 // UnmarshalJSON is a helper function to unmarshal the Message.
 func (m *Message) UnmarshalJSON(data []byte) error {
@@ -230,6 +314,7 @@ const (
 	MessageFlagsSuppressNotifications MessageFlags = 1 << 12
 	// MessageFlagsIsVoiceMessage this message is a voice message.
 	MessageFlagsIsVoiceMessage MessageFlags = 1 << 13
+	MessageFlagsHasSnapshot    MessageFlags = 1 << 14
 	// MessageFlagsIsComponentsV2 this message uses the new components system. Disables the ability of sending `content` & `embeds`
 	MessageFlagsIsComponentsV2 MessageFlags = 1 << 15
 )
@@ -243,16 +328,20 @@ type File struct {
 
 // MessageSend stores all parameters you can send with ChannelMessageSendComplex.
 type MessageSend struct {
-	Content         string                  `json:"content,omitempty"`
-	Embeds          []*MessageEmbed         `json:"embeds"`
-	TTS             bool                    `json:"tts"`
-	Components      []MessageComponent      `json:"components"`
-	Files           []*File                 `json:"-"`
-	AllowedMentions *MessageAllowedMentions `json:"allowed_mentions,omitempty"`
-	Reference       *MessageReference       `json:"message_reference,omitempty"`
-	StickerIDs      []string                `json:"sticker_ids"`
-	Flags           MessageFlags            `json:"flags,omitempty"`
-	Poll            *Poll                   `json:"poll,omitempty"`
+	Content           string                    `json:"content,omitempty"`
+	Embeds            []*MessageEmbed           `json:"embeds"`
+	TTS               bool                      `json:"tts"`
+	Components        []MessageComponent        `json:"components"`
+	Files             []*File                   `json:"-"`
+	AllowedMentions   *MessageAllowedMentions   `json:"allowed_mentions,omitempty"`
+	Reference         *MessageReference         `json:"message_reference,omitempty"`
+	StickerIDs        []string                  `json:"sticker_ids"`
+	Flags             MessageFlags              `json:"flags,omitempty"`
+	Poll              *Poll                     `json:"poll,omitempty"`
+	Nonce             MessageNonce              `json:"nonce,omitempty"`
+	EnforceNonce      bool                      `json:"enforce_nonce,omitempty"`
+	Attachments       []*MessageAttachment      `json:"attachments,omitempty"`
+	SharedClientTheme *MessageSharedClientTheme `json:"shared_client_theme,omitempty"`
 
 	// TODO: Remove this when compatibility is not required.
 	File *File `json:"-"`
@@ -355,7 +444,7 @@ type MessageAttachment struct {
 	ID           string                 `json:"id"`
 	URL          string                 `json:"url"`
 	ProxyURL     string                 `json:"proxy_url"`
-	Filename     string                 `json:"filename"`
+	Filename     string                 `json:"filename,omitempty"`
 	ContentType  string                 `json:"content_type"`
 	Width        int                    `json:"width"`
 	Height       int                    `json:"height"`
@@ -364,6 +453,15 @@ type MessageAttachment struct {
 	DurationSecs float64                `json:"duration_secs"`
 	Waveform     string                 `json:"waveform"`
 	Flags        MessageAttachmentFlags `json:"flags"`
+
+	Title              string       `json:"title,omitempty"`
+	Description        string       `json:"description,omitempty"`
+	Placeholder        string       `json:"placeholder,omitempty"`
+	PlaceholderVersion int          `json:"placeholder_version,omitempty"`
+	ClipParticipants   []*User      `json:"clip_participants,omitempty"`
+	ClipCreatedAt      *time.Time   `json:"clip_created_at,omitempty"`
+	Application        *Application `json:"application,omitempty"`
+	IsSpoiler          bool         `json:"is_spoiler,omitempty"`
 }
 
 // MessageAttachmentFlags is the flags of a message attachment.
@@ -371,7 +469,14 @@ type MessageAttachmentFlags int
 
 // Valid MessageAttachmentFlags values.
 const (
-	MessageAttachmentFlagsIsRemix MessageAttachmentFlags = 1 << 2
+	MessageAttachmentFlagsIsClip                  MessageAttachmentFlags = 1 << 0
+	MessageAttachmentFlagsIsThumbnail             MessageAttachmentFlags = 1 << 1
+	MessageAttachmentFlagsIsRemix                 MessageAttachmentFlags = 1 << 2
+	MessageAttachmentFlagsIsSpoiler               MessageAttachmentFlags = 1 << 3
+	MessageAttachmentFlagsContainsExplicitContent MessageAttachmentFlags = 1 << 4
+	MessageAttachmentFlagsIsAnimated              MessageAttachmentFlags = 1 << 5
+	MessageAttachmentFlagsContainsGoreContent     MessageAttachmentFlags = 1 << 6
+	MessageAttachmentFlagsContainsSelfHarmContent MessageAttachmentFlags = 1 << 7
 )
 
 // MessageEmbedFooter is a part of a MessageEmbed struct.
@@ -383,25 +488,28 @@ type MessageEmbedFooter struct {
 
 // MessageEmbedImage is a part of a MessageEmbed struct.
 type MessageEmbedImage struct {
-	URL      string `json:"url"`
-	ProxyURL string `json:"proxy_url,omitempty"`
-	Width    int    `json:"width,omitempty"`
-	Height   int    `json:"height,omitempty"`
+	URL      string                 `json:"url"`
+	ProxyURL string                 `json:"proxy_url,omitempty"`
+	Width    int                    `json:"width,omitempty"`
+	Height   int                    `json:"height,omitempty"`
+	Flags    MessageEmbedMediaFlags `json:"flags,omitempty"`
 }
 
 // MessageEmbedThumbnail is a part of a MessageEmbed struct.
 type MessageEmbedThumbnail struct {
-	URL      string `json:"url"`
-	ProxyURL string `json:"proxy_url,omitempty"`
-	Width    int    `json:"width,omitempty"`
-	Height   int    `json:"height,omitempty"`
+	URL      string                 `json:"url"`
+	ProxyURL string                 `json:"proxy_url,omitempty"`
+	Width    int                    `json:"width,omitempty"`
+	Height   int                    `json:"height,omitempty"`
+	Flags    MessageEmbedMediaFlags `json:"flags,omitempty"`
 }
 
 // MessageEmbedVideo is a part of a MessageEmbed struct.
 type MessageEmbedVideo struct {
-	URL    string `json:"url,omitempty"`
-	Width  int    `json:"width,omitempty"`
-	Height int    `json:"height,omitempty"`
+	URL    string                 `json:"url,omitempty"`
+	Width  int                    `json:"width,omitempty"`
+	Height int                    `json:"height,omitempty"`
+	Flags  MessageEmbedMediaFlags `json:"flags,omitempty"`
 }
 
 // MessageEmbedProvider is a part of a MessageEmbed struct.
@@ -440,6 +548,39 @@ type MessageEmbed struct {
 	Provider    *MessageEmbedProvider  `json:"provider,omitempty"`
 	Author      *MessageEmbedAuthor    `json:"author,omitempty"`
 	Fields      []*MessageEmbedField   `json:"fields,omitempty"`
+	Flags       MessageEmbedFlags      `json:"flags,omitempty"`
+	Components  []MessageComponent     `json:"-"`
+}
+
+func (e *MessageEmbed) UnmarshalJSON(data []byte) error {
+	type messageEmbed MessageEmbed
+	var v struct {
+		messageEmbed
+		RawComponents []unmarshalableMessageComponent `json:"components"`
+	}
+	err := json.Unmarshal(data, &v)
+	if err != nil {
+		return err
+	}
+	*e = MessageEmbed(v.messageEmbed)
+	if len(v.RawComponents) > 0 {
+		e.Components = make([]MessageComponent, len(v.RawComponents))
+		for i := range v.RawComponents {
+			e.Components[i] = v.RawComponents[i].MessageComponent
+		}
+	}
+	return nil
+}
+
+func (e MessageEmbed) MarshalJSON() ([]byte, error) {
+	type messageEmbed MessageEmbed
+	return Marshal(struct {
+		messageEmbed
+		Components []MessageComponent `json:"components,omitempty"`
+	}{
+		messageEmbed: messageEmbed(e),
+		Components:   e.Components,
+	})
 }
 
 // EmbedType is the type of embed
@@ -448,12 +589,29 @@ type EmbedType string
 
 // Block of valid EmbedTypes
 const (
-	EmbedTypeRich    EmbedType = "rich"
-	EmbedTypeImage   EmbedType = "image"
-	EmbedTypeVideo   EmbedType = "video"
-	EmbedTypeGifv    EmbedType = "gifv"
-	EmbedTypeArticle EmbedType = "article"
-	EmbedTypeLink    EmbedType = "link"
+	EmbedTypeRich       EmbedType = "rich"
+	EmbedTypeImage      EmbedType = "image"
+	EmbedTypeVideo      EmbedType = "video"
+	EmbedTypeGifv       EmbedType = "gifv"
+	EmbedTypeArticle    EmbedType = "article"
+	EmbedTypeLink       EmbedType = "link"
+	EmbedTypePollResult EmbedType = "poll_result"
+	EmbedTypeComponents EmbedType = "components"
+)
+
+type MessageEmbedFlags int
+
+const (
+	MessageEmbedFlagsContainsExplicitContent MessageEmbedFlags = 1 << 4
+	MessageEmbedFlagsIsContentInventoryEntry MessageEmbedFlags = 1 << 5
+	MessageEmbedFlagsContainsGoreContent     MessageEmbedFlags = 1 << 6
+	MessageEmbedFlagsContainsSelfHarmContent MessageEmbedFlags = 1 << 7
+)
+
+type MessageEmbedMediaFlags int
+
+const (
+	MessageEmbedMediaFlagsIsAnimated MessageEmbedMediaFlags = 1 << 5
 )
 
 // MessageReactions holds a reactions object for a message.

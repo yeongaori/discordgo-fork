@@ -87,6 +87,7 @@ var (
 	EndpointGuildRoles               = func(gID string) string { return EndpointGuilds + gID + "/roles" }
 	EndpointGuildRole                = func(gID, rID string) string { return EndpointGuilds + gID + "/roles/" + rID }
 	EndpointGuildRoleMemberCounts    = func(gID string) string { return EndpointGuildRoles(gID) + "/member-counts" }
+	EndpointGuildMessagesSearch      = func(gID string) string { return EndpointGuild(gID) + "/messages/search" }
 	EndpointGuildInvites             = func(gID string) string { return EndpointGuilds + gID + "/invites" }
 	EndpointGuildWidget              = func(gID string) string { return EndpointGuilds + gID + "/widget" }
 	EndpointGuildEmbed               = EndpointGuildWidget

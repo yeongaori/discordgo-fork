@@ -38,6 +38,7 @@ var (
 	ErrPruneDaysBounds         = errors.New("the number of days should be more than or equal to 1")
 	ErrGuildNoIcon             = errors.New("guild does not have an icon set")
 	ErrGuildNoSplash           = errors.New("guild does not have a splash set")
+	ErrGuildMessagesNotIndexed = errors.New("guild messages are not indexed yet, retry later")
 	ErrUnauthorized            = errors.New("HTTP request was unauthorized. This could be because the provided token was not a bot token. Please add \"Bot \" to the start of your token. https://discord.com/developers/docs/reference#authentication-example-bot-token-authorization-header")
 )
 
@@ -2397,6 +2398,9 @@ func (s *Session) webhookExecute(webhookID, token string, wait bool, threadID st
 	if threadID != "" {
 		v.Set("thread_id", threadID)
 	}
+	if data.WithComponents {
+		v.Set("with_components", "true")
+	}
 	if len(v) != 0 {
 		uri += "?" + v.Encode()
 	}
@@ -2442,7 +2446,18 @@ func (s *Session) WebhookThreadExecute(webhookID, token string, wait bool, threa
 // token     : The auth token for the webhook
 // messageID : The ID of message to get
 func (s *Session) WebhookMessage(webhookID, token, messageID string, options ...RequestOption) (message *Message, err error) {
+	return s.webhookMessage(webhookID, token, "", messageID, options...)
+}
+
+func (s *Session) WebhookThreadMessage(webhookID, token, threadID, messageID string, options ...RequestOption) (*Message, error) {
+	return s.webhookMessage(webhookID, token, threadID, messageID, options...)
+}
+
+func (s *Session) webhookMessage(webhookID, token, threadID, messageID string, options ...RequestOption) (message *Message, err error) {
 	uri := EndpointWebhookMessage(webhookID, token, messageID)
+	if threadID != "" {
+		uri += "?thread_id=" + url.QueryEscape(threadID)
+	}
 
 	body, err := s.RequestWithBucketID("GET", uri, nil, EndpointWebhookToken("", ""), options...)
 	if err != nil {
@@ -2459,7 +2474,27 @@ func (s *Session) WebhookMessage(webhookID, token, messageID string, options ...
 // token     : The auth token for the webhook
 // messageID : The ID of message to edit
 func (s *Session) WebhookMessageEdit(webhookID, token, messageID string, data *WebhookEdit, options ...RequestOption) (st *Message, err error) {
-	uri := EndpointWebhookMessage(webhookID, token, messageID)
+	return s.webhookMessageEdit(webhookID, token, "", messageID, data, options...)
+}
+
+func (s *Session) WebhookThreadMessageEdit(webhookID, token, threadID, messageID string, data *WebhookEdit, options ...RequestOption) (*Message, error) {
+	return s.webhookMessageEdit(webhookID, token, threadID, messageID, data, options...)
+}
+
+func (s *Session) webhookMessageEdit(webhookID, token, threadID, messageID string, data *WebhookEdit, options ...RequestOption) (st *Message, err error) {
+	bucketURI := EndpointWebhookMessage(webhookID, token, messageID)
+	uri := bucketURI
+
+	queryParams := url.Values{}
+	if threadID != "" {
+		queryParams.Set("thread_id", threadID)
+	}
+	if data.WithComponents {
+		queryParams.Set("with_components", "true")
+	}
+	if len(queryParams) > 0 {
+		uri += "?" + queryParams.Encode()
+	}
 
 	var response []byte
 	if len(data.Files) > 0 {
@@ -2468,7 +2503,7 @@ func (s *Session) WebhookMessageEdit(webhookID, token, messageID string, data *W
 			return nil, err
 		}
 
-		response, err = s.RequestRaw("PATCH", uri, contentType, body, uri, 0, options...)
+		response, err = s.RequestRaw("PATCH", uri, contentType, body, bucketURI, 0, options...)
 		if err != nil {
 			return nil, err
 		}
@@ -2489,7 +2524,18 @@ func (s *Session) WebhookMessageEdit(webhookID, token, messageID string, data *W
 // token     : The auth token for the webhook
 // messageID : The ID of a message to edit
 func (s *Session) WebhookMessageDelete(webhookID, token, messageID string, options ...RequestOption) (err error) {
+	return s.webhookMessageDelete(webhookID, token, "", messageID, options...)
+}
+
+func (s *Session) WebhookThreadMessageDelete(webhookID, token, threadID, messageID string, options ...RequestOption) error {
+	return s.webhookMessageDelete(webhookID, token, threadID, messageID, options...)
+}
+
+func (s *Session) webhookMessageDelete(webhookID, token, threadID, messageID string, options ...RequestOption) (err error) {
 	uri := EndpointWebhookMessage(webhookID, token, messageID)
+	if threadID != "" {
+		uri += "?thread_id=" + url.QueryEscape(threadID)
+	}
 
 	_, err = s.RequestWithBucketID("DELETE", uri, nil, EndpointWebhookToken("", ""), options...)
 	return
@@ -3494,6 +3540,77 @@ func (s *Session) UserApplicationRoleConnectionUpdate(appID string, rconn *Appli
 	return
 }
 
+func (s *Session) GuildMessagesSearch(guildID string, params *GuildMessagesSearchParams, options ...RequestOption) (*GuildMessagesSearchResult, error) {
+	endpoint := EndpointGuildMessagesSearch(guildID)
+
+	uri := endpoint
+	if params != nil {
+		queryParams := url.Values{}
+		setText := func(key, value string) {
+			if value != "" {
+				queryParams.Set(key, value)
+			}
+		}
+		setNumber := func(key string, value int) {
+			if value > 0 {
+				queryParams.Set(key, strconv.Itoa(value))
+			}
+		}
+		setBool := func(key string, value *bool) {
+			if value != nil {
+				queryParams.Set(key, strconv.FormatBool(*value))
+			}
+		}
+		addEach := func(key string, values []string) {
+			for i := range values {
+				queryParams.Add(key, values[i])
+			}
+		}
+		setNumber("limit", params.Limit)
+		setNumber("offset", params.Offset)
+		setText("max_id", params.MaxID)
+		setText("min_id", params.MinID)
+		if params.Slop != nil {
+			queryParams.Set("slop", strconv.Itoa(*params.Slop))
+		}
+		setText("content", params.Content)
+		addEach("channel_id", params.ChannelIDs)
+		addEach("author_type", params.AuthorTypes)
+		addEach("author_id", params.AuthorIDs)
+		addEach("mentions", params.MentionIDs)
+		addEach("mentions_role_id", params.MentionRoleIDs)
+		setBool("mention_everyone", params.MentionEveryone)
+		addEach("replied_to_user_id", params.RepliedToUserIDs)
+		addEach("replied_to_message_id", params.RepliedToMessageIDs)
+		setBool("pinned", params.Pinned)
+		addEach("has", params.Has)
+		addEach("embed_type", params.EmbedTypes)
+		addEach("embed_provider", params.EmbedProviders)
+		addEach("link_hostname", params.LinkHostnames)
+		addEach("attachment_filename", params.AttachmentFilenames)
+		addEach("attachment_extension", params.AttachmentExtensions)
+		setText("sort_by", params.SortBy)
+		setText("sort_order", params.SortOrder)
+		setBool("include_nsfw", params.IncludeNSFW)
+		if len(queryParams) > 0 {
+			uri += "?" + queryParams.Encode()
+		}
+	}
+
+	body, err := s.RequestWithBucketID("GET", uri, nil, endpoint, options...)
+	if err != nil {
+		var restErr *RESTError
+		if errors.As(err, &restErr) && restErr.Response != nil && restErr.Response.StatusCode == http.StatusAccepted {
+			return nil, ErrGuildMessagesNotIndexed
+		}
+		return nil, err
+	}
+
+	var result *GuildMessagesSearchResult
+	err = unmarshal(body, &result)
+	return result, err
+}
+
 // ----------------------------------------------------------------------
 // Functions specific to polls
 // ----------------------------------------------------------------------
@@ -3502,11 +3619,23 @@ func (s *Session) UserApplicationRoleConnectionUpdate(appID string, rconn *Appli
 // channelID : ID of the channel.
 // messageID : ID of the message.
 // answerID  : ID of the answer.
-func (s *Session) PollAnswerVoters(channelID, messageID string, answerID int, options ...RequestOption) (voters []*User, err error) {
+func (s *Session) PollAnswerVoters(channelID, messageID string, answerID int, after string, limit int, options ...RequestOption) (voters []*User, err error) {
 	endpoint := EndpointPollAnswerVoters(channelID, messageID, answerID)
 
+	uri := endpoint
+	queryParams := url.Values{}
+	if after != "" {
+		queryParams.Set("after", after)
+	}
+	if limit > 0 {
+		queryParams.Set("limit", strconv.Itoa(limit))
+	}
+	if len(queryParams) > 0 {
+		uri += "?" + queryParams.Encode()
+	}
+
 	var body []byte
-	body, err = s.RequestWithBucketID("GET", endpoint, nil, endpoint, options...)
+	body, err = s.RequestWithBucketID("GET", uri, nil, endpoint, options...)
 	if err != nil {
 		return
 	}

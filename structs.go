@@ -1363,6 +1363,42 @@ type GuildPruneParams struct {
 	IncludeRoles      []string `json:"include_roles,omitempty"`
 }
 
+type GuildMessagesSearchParams struct {
+	Limit                int
+	Offset               int
+	MaxID                string
+	MinID                string
+	Slop                 *int
+	Content              string
+	ChannelIDs           []string
+	AuthorTypes          []string
+	AuthorIDs            []string
+	MentionIDs           []string
+	MentionRoleIDs       []string
+	MentionEveryone      *bool
+	RepliedToUserIDs     []string
+	RepliedToMessageIDs  []string
+	Pinned               *bool
+	Has                  []string
+	EmbedTypes           []string
+	EmbedProviders       []string
+	LinkHostnames        []string
+	AttachmentFilenames  []string
+	AttachmentExtensions []string
+	SortBy               string
+	SortOrder            string
+	IncludeNSFW          *bool
+}
+
+type GuildMessagesSearchResult struct {
+	DoingDeepHistoricalIndex bool            `json:"doing_deep_historical_index"`
+	DocumentsIndexed         int             `json:"documents_indexed"`
+	TotalResults             int             `json:"total_results"`
+	Messages                 [][]*Message    `json:"messages"`
+	Threads                  []*Channel      `json:"threads"`
+	Members                  []*ThreadMember `json:"members"`
+}
+
 // A GuildParams stores all the data needed to update discord guild settings
 type GuildParams struct {
 	Name                        string             `json:"name,omitempty"`
