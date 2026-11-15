@@ -119,7 +119,42 @@ type User struct {
 
 	// The user's primary guild.
 	PrimaryGuild UserPrimaryGuild `json:"primary_guild"`
+
+	AvatarDecorationData *AvatarDecorationData `json:"avatar_decoration_data,omitempty"`
+	Collectibles         *Collectibles         `json:"collectibles,omitempty"`
 }
+
+type AvatarDecorationData struct {
+	Asset string `json:"asset"`
+	SKUID string `json:"sku_id"`
+}
+
+type Collectibles struct {
+	Nameplate *NameplateData `json:"nameplate,omitempty"`
+}
+
+type NameplateData struct {
+	SKUID   string           `json:"sku_id"`
+	Asset   string           `json:"asset"`
+	Label   string           `json:"label"`
+	Palette NameplatePalette `json:"palette"`
+}
+
+type NameplatePalette string
+
+const (
+	NameplatePaletteBerry     NameplatePalette = "berry"
+	NameplatePaletteBubbleGum NameplatePalette = "bubble_gum"
+	NameplatePaletteClover    NameplatePalette = "clover"
+	NameplatePaletteCobalt    NameplatePalette = "cobalt"
+	NameplatePaletteCrimson   NameplatePalette = "crimson"
+	NameplatePaletteForest    NameplatePalette = "forest"
+	NameplatePaletteLemon     NameplatePalette = "lemon"
+	NameplatePaletteSky       NameplatePalette = "sky"
+	NameplatePaletteTeal      NameplatePalette = "teal"
+	NameplatePaletteViolet    NameplatePalette = "violet"
+	NameplatePaletteWhite     NameplatePalette = "white"
+)
 
 // String returns a unique identifier of the form username#discriminator
 // or just username, if the discriminator is set to "0".

@@ -167,26 +167,86 @@ type ApplicationIntegrationTypeConfig struct {
 
 // Application stores values for a Discord Application
 type Application struct {
-	ID                     string                                                           `json:"id,omitempty"`
-	Name                   string                                                           `json:"name"`
-	Icon                   string                                                           `json:"icon,omitempty"`
-	Description            string                                                           `json:"description,omitempty"`
-	RPCOrigins             []string                                                         `json:"rpc_origins,omitempty"`
-	BotPublic              bool                                                             `json:"bot_public,omitempty"`
-	BotRequireCodeGrant    bool                                                             `json:"bot_require_code_grant,omitempty"`
-	TermsOfServiceURL      string                                                           `json:"terms_of_service_url"`
-	PrivacyProxyURL        string                                                           `json:"privacy_policy_url"`
-	Owner                  *User                                                            `json:"owner"`
-	Summary                string                                                           `json:"summary"`
-	VerifyKey              string                                                           `json:"verify_key"`
-	Team                   *Team                                                            `json:"team"`
-	GuildID                string                                                           `json:"guild_id"`
-	PrimarySKUID           string                                                           `json:"primary_sku_id"`
-	Slug                   string                                                           `json:"slug"`
-	CoverImage             string                                                           `json:"cover_image"`
-	Flags                  int                                                              `json:"flags,omitempty"`
-	IntegrationTypesConfig map[ApplicationIntegrationType]*ApplicationIntegrationTypeConfig `json:"integration_types_config,omitempty"`
+	ID                                string                                                           `json:"id,omitempty"`
+	Name                              string                                                           `json:"name"`
+	Icon                              string                                                           `json:"icon,omitempty"`
+	Description                       string                                                           `json:"description,omitempty"`
+	RPCOrigins                        []string                                                         `json:"rpc_origins,omitempty"`
+	BotPublic                         bool                                                             `json:"bot_public,omitempty"`
+	BotRequireCodeGrant               bool                                                             `json:"bot_require_code_grant,omitempty"`
+	TermsOfServiceURL                 string                                                           `json:"terms_of_service_url"`
+	PrivacyPolicyURL                  string                                                           `json:"privacy_policy_url"`
+	Owner                             *User                                                            `json:"owner"`
+	Summary                           string                                                           `json:"summary"`
+	VerifyKey                         string                                                           `json:"verify_key"`
+	Team                              *Team                                                            `json:"team"`
+	GuildID                           string                                                           `json:"guild_id"`
+	PrimarySKUID                      string                                                           `json:"primary_sku_id"`
+	Slug                              string                                                           `json:"slug"`
+	CoverImage                        string                                                           `json:"cover_image"`
+	Flags                             ApplicationFlags                                                 `json:"flags,omitempty"`
+	IntegrationTypesConfig            map[ApplicationIntegrationType]*ApplicationIntegrationTypeConfig `json:"integration_types_config,omitempty"`
+	Bot                               *User                                                            `json:"bot,omitempty"`
+	Guild                             *Guild                                                           `json:"guild,omitempty"`
+	FlagsNew                          string                                                           `json:"flags_new,omitempty"`
+	ApproximateGuildCount             int                                                              `json:"approximate_guild_count,omitempty"`
+	ApproximateUserInstallCount       int                                                              `json:"approximate_user_install_count,omitempty"`
+	ApproximateUserAuthorizationCount int                                                              `json:"approximate_user_authorization_count,omitempty"`
+	RedirectURIs                      []string                                                         `json:"redirect_uris,omitempty"`
+	InteractionsEndpointURL           string                                                           `json:"interactions_endpoint_url,omitempty"`
+	RoleConnectionsVerificationURL    string                                                           `json:"role_connections_verification_url,omitempty"`
+	EventWebhooksURL                  string                                                           `json:"event_webhooks_url,omitempty"`
+	EventWebhooksStatus               ApplicationWebhookEventStatus                                    `json:"event_webhooks_status,omitempty"`
+	EventWebhooksTypes                []string                                                         `json:"event_webhooks_types,omitempty"`
+	Tags                              []string                                                         `json:"tags,omitempty"`
+	InstallParams                     *ApplicationInstallParams                                        `json:"install_params,omitempty"`
+	CustomInstallURL                  string                                                           `json:"custom_install_url,omitempty"`
 }
+
+type ApplicationFlags int
+
+const (
+	ApplicationFlagsApplicationAutoModerationRuleCreateBadge ApplicationFlags = 1 << 6
+	ApplicationFlagsGatewayPresence                          ApplicationFlags = 1 << 12
+	ApplicationFlagsGatewayPresenceLimited                   ApplicationFlags = 1 << 13
+	ApplicationFlagsGatewayGuildMembers                      ApplicationFlags = 1 << 14
+	ApplicationFlagsGatewayGuildMembersLimited               ApplicationFlags = 1 << 15
+	ApplicationFlagsVerificationPendingGuildLimit            ApplicationFlags = 1 << 16
+	ApplicationFlagsEmbedded                                 ApplicationFlags = 1 << 17
+	ApplicationFlagsGatewayMessageContent                    ApplicationFlags = 1 << 18
+	ApplicationFlagsGatewayMessageContentLimited             ApplicationFlags = 1 << 19
+	ApplicationFlagsApplicationCommandBadge                  ApplicationFlags = 1 << 23
+)
+
+type ApplicationWebhookEventStatus int
+
+const (
+	ApplicationWebhookEventStatusDisabled          ApplicationWebhookEventStatus = 1
+	ApplicationWebhookEventStatusEnabled           ApplicationWebhookEventStatus = 2
+	ApplicationWebhookEventStatusDisabledByDiscord ApplicationWebhookEventStatus = 3
+)
+
+type ActivityInstance struct {
+	ApplicationID string            `json:"application_id"`
+	InstanceID    string            `json:"instance_id"`
+	LaunchID      string            `json:"launch_id"`
+	Location      *ActivityLocation `json:"location"`
+	Users         []string          `json:"users"`
+}
+
+type ActivityLocation struct {
+	ID        string               `json:"id"`
+	Kind      ActivityLocationKind `json:"kind"`
+	ChannelID string               `json:"channel_id"`
+	GuildID   string               `json:"guild_id,omitempty"`
+}
+
+type ActivityLocationKind string
+
+const (
+	ActivityLocationKindGuildChannel   ActivityLocationKind = "gc"
+	ActivityLocationKindPrivateChannel ActivityLocationKind = "pc"
+)
 
 // ApplicationRoleConnectionMetadataType represents the type of application role connection metadata.
 type ApplicationRoleConnectionMetadataType int
@@ -304,7 +364,26 @@ type Invite struct {
 	ApproximateMemberCount   int `json:"approximate_member_count"`
 
 	ExpiresAt *time.Time `json:"expires_at"`
+
+	Type                InviteType           `json:"type"`
+	Flags               InviteFlags          `json:"flags,omitempty"`
+	GuildScheduledEvent *GuildScheduledEvent `json:"guild_scheduled_event,omitempty"`
+	Roles               []*Role              `json:"roles,omitempty"`
 }
+
+type InviteType uint8
+
+const (
+	InviteTypeGuild   InviteType = 0
+	InviteTypeGroupDM InviteType = 1
+	InviteTypeFriend  InviteType = 2
+)
+
+type InviteFlags int
+
+const (
+	InviteFlagsIsGuestInvite InviteFlags = 1 << 0
+)
 
 // ChannelType is the type of a Channel
 type ChannelType int
@@ -338,6 +417,10 @@ const (
 	// ChannelFlagRequireTag indicates whether a tag is required to be specified when creating a thread.
 	// NOTE: forum channels only.
 	ChannelFlagRequireTag ChannelFlags = 1 << 4
+
+	ChannelFlagHideMediaDownloadOptions ChannelFlags = 1 << 15
+	ChannelFlagChannelObfuscated        ChannelFlags = 1 << 17
+	ChannelFlagIsSpoilerChannel         ChannelFlags = 1 << 21
 )
 
 // ForumSortOrderType represents sort order of a forum channel.
@@ -462,7 +545,22 @@ type Channel struct {
 	// The default forum layout view used to display posts in forum channels.
 	// Defaults to ForumLayoutNotSet, which indicates a layout view has not been set by a channel admin.
 	DefaultForumLayout ForumLayout `json:"default_forum_layout"`
+
+	RTCRegion                  string           `json:"rtc_region,omitempty"`
+	VideoQualityMode           VideoQualityMode `json:"video_quality_mode,omitempty"`
+	DefaultAutoArchiveDuration int              `json:"default_auto_archive_duration,omitempty"`
+	Permissions                int64            `json:"permissions,string,omitempty"`
+	AppPermissions             int64            `json:"app_permissions,string,omitempty"`
+	TotalMessageSent           int              `json:"total_message_sent,omitempty"`
+	Managed                    bool             `json:"managed,omitempty"`
 }
+
+type VideoQualityMode int
+
+const (
+	VideoQualityModeAuto VideoQualityMode = 1
+	VideoQualityModeFull VideoQualityMode = 2
+)
 
 // Mention returns a string which mentions the channel
 func (c *Channel) Mention() string {
@@ -504,6 +602,10 @@ type ChannelEdit struct {
 
 	// NOTE: forum threads only
 	AppliedTags *[]string `json:"applied_tags,omitempty"`
+
+	RTCRegion                  *string          `json:"rtc_region,omitempty"`
+	VideoQualityMode           VideoQualityMode `json:"video_quality_mode,omitempty"`
+	DefaultAutoArchiveDuration int              `json:"default_auto_archive_duration,omitempty"`
 }
 
 // A ChannelFollow holds data returned after following a news channel
@@ -554,6 +656,8 @@ type ThreadMetadata struct {
 	Locked bool `json:"locked"`
 	// Whether non-moderators can add other non-moderators to a thread; only available on private threads
 	Invitable bool `json:"invitable"`
+
+	CreateTimestamp *time.Time `json:"create_timestamp,omitempty"`
 }
 
 // ThreadMember is used to indicate whether a user has joined a thread or not.
@@ -929,6 +1033,33 @@ type Guild struct {
 
 	// Stage instances in the guild
 	StageInstances []*StageInstance `json:"stage_instances"`
+
+	IconHash                  string                 `json:"icon_hash,omitempty"`
+	SafetyAlertsChannelID     string                 `json:"safety_alerts_channel_id,omitempty"`
+	PremiumProgressBarEnabled bool                   `json:"premium_progress_bar_enabled"`
+	MaxStageVideoChannelUsers int                    `json:"max_stage_video_channel_users,omitempty"`
+	WelcomeScreen             *GuildWelcomeScreen    `json:"welcome_screen,omitempty"`
+	GuildScheduledEvents      []*GuildScheduledEvent `json:"guild_scheduled_events,omitempty"`
+	IncidentsData             *GuildIncidentsData    `json:"incidents_data,omitempty"`
+}
+
+type GuildIncidentsData struct {
+	InvitesDisabledUntil *time.Time `json:"invites_disabled_until"`
+	DMsDisabledUntil     *time.Time `json:"dms_disabled_until"`
+	DMSpamDetectedAt     *time.Time `json:"dm_spam_detected_at,omitempty"`
+	RaidDetectedAt       *time.Time `json:"raid_detected_at,omitempty"`
+}
+
+type GuildWelcomeScreen struct {
+	Description     string                       `json:"description,omitempty"`
+	WelcomeChannels []*GuildWelcomeScreenChannel `json:"welcome_channels"`
+}
+
+type GuildWelcomeScreenChannel struct {
+	ChannelID   string `json:"channel_id"`
+	Description string `json:"description"`
+	EmojiID     string `json:"emoji_id,omitempty"`
+	EmojiName   string `json:"emoji_name,omitempty"`
 }
 
 // A GuildPreview holds data related to a specific public Discord Guild, even if the user is not in the guild.
@@ -1014,7 +1145,65 @@ type GuildScheduledEvent struct {
 	// see https://discord.com/developers/docs/reference#image-formatting for more
 	// information about image formatting
 	Image string `json:"image"`
+
+	RecurrenceRule *GuildScheduledEventRecurrenceRule `json:"recurrence_rule,omitempty"`
 }
+
+type GuildScheduledEventRecurrenceRule struct {
+	Start      time.Time             `json:"start"`
+	End        *time.Time            `json:"end,omitempty"`
+	Frequency  RecurrenceFrequency   `json:"frequency"`
+	Interval   int                   `json:"interval"`
+	ByWeekday  []RecurrenceWeekday   `json:"by_weekday,omitempty"`
+	ByNWeekday []*RecurrenceNWeekday `json:"by_n_weekday,omitempty"`
+	ByMonth    []RecurrenceMonth     `json:"by_month,omitempty"`
+	ByMonthDay []int                 `json:"by_month_day,omitempty"`
+	ByYearDay  []int                 `json:"by_year_day,omitempty"`
+	Count      *int                  `json:"count,omitempty"`
+}
+
+type RecurrenceNWeekday struct {
+	N   int               `json:"n"`
+	Day RecurrenceWeekday `json:"day"`
+}
+
+type RecurrenceFrequency int
+
+const (
+	RecurrenceFrequencyYearly  RecurrenceFrequency = 0
+	RecurrenceFrequencyMonthly RecurrenceFrequency = 1
+	RecurrenceFrequencyWeekly  RecurrenceFrequency = 2
+	RecurrenceFrequencyDaily   RecurrenceFrequency = 3
+)
+
+type RecurrenceWeekday int
+
+const (
+	RecurrenceWeekdayMonday    RecurrenceWeekday = 0
+	RecurrenceWeekdayTuesday   RecurrenceWeekday = 1
+	RecurrenceWeekdayWednesday RecurrenceWeekday = 2
+	RecurrenceWeekdayThursday  RecurrenceWeekday = 3
+	RecurrenceWeekdayFriday    RecurrenceWeekday = 4
+	RecurrenceWeekdaySaturday  RecurrenceWeekday = 5
+	RecurrenceWeekdaySunday    RecurrenceWeekday = 6
+)
+
+type RecurrenceMonth int
+
+const (
+	RecurrenceMonthJanuary   RecurrenceMonth = 1
+	RecurrenceMonthFebruary  RecurrenceMonth = 2
+	RecurrenceMonthMarch     RecurrenceMonth = 3
+	RecurrenceMonthApril     RecurrenceMonth = 4
+	RecurrenceMonthMay       RecurrenceMonth = 5
+	RecurrenceMonthJune      RecurrenceMonth = 6
+	RecurrenceMonthJuly      RecurrenceMonth = 7
+	RecurrenceMonthAugust    RecurrenceMonth = 8
+	RecurrenceMonthSeptember RecurrenceMonth = 9
+	RecurrenceMonthOctober   RecurrenceMonth = 10
+	RecurrenceMonthNovember  RecurrenceMonth = 11
+	RecurrenceMonthDecember  RecurrenceMonth = 12
+)
 
 // GuildScheduledEventParams are the parameters allowed for creating or updating a scheduled event
 // https://discord.com/developers/docs/resources/guild-scheduled-event#create-guild-scheduled-event
@@ -1042,7 +1231,8 @@ type GuildScheduledEventParams struct {
 	// The cover image hash of the scheduled event
 	// see https://discord.com/developers/docs/reference#image-formatting for more
 	// information about image formatting
-	Image string `json:"image,omitempty"`
+	Image          string                             `json:"image,omitempty"`
+	RecurrenceRule *GuildScheduledEventRecurrenceRule `json:"recurrence_rule,omitempty"`
 }
 
 // MarshalJSON is a helper function to marshal GuildScheduledEventParams
@@ -1336,7 +1526,10 @@ const (
 	GuildFeatureCreatorStorePage                      GuildFeature = "CREATOR_STORE_PAGE"
 	GuildFeatureDeveloperSupportServer                GuildFeature = "DEVELOPER_SUPPORT_SERVER"
 	GuildFeatureDiscoverable                          GuildFeature = "DISCOVERABLE"
+	GuildFeatureEnhancedRoleColors                    GuildFeature = "ENHANCED_ROLE_COLORS"
 	GuildFeatureFeaturable                            GuildFeature = "FEATURABLE"
+	GuildFeatureGuestsEnabled                         GuildFeature = "GUESTS_ENABLED"
+	GuildFeatureGuildTags                             GuildFeature = "GUILD_TAGS"
 	GuildFeatureInvitesDisabled                       GuildFeature = "INVITES_DISABLED"
 	GuildFeatureInviteSplash                          GuildFeature = "INVITE_SPLASH"
 	GuildFeatureMemberVerificationGateEnabled         GuildFeature = "MEMBER_VERIFICATION_GATE_ENABLED"
@@ -1345,6 +1538,7 @@ const (
 	GuildFeatureNews                                  GuildFeature = "NEWS"
 	GuildFeaturePartnered                             GuildFeature = "PARTNERED"
 	GuildFeaturePreviewEnabled                        GuildFeature = "PREVIEW_ENABLED"
+	GuildFeaturePruneRequiresAdmin                    GuildFeature = "PRUNE_REQUIRES_ADMIN"
 	GuildFeatureRaidAlertsDisabled                    GuildFeature = "RAID_ALERTS_DISABLED"
 	GuildFeatureRoleIcons                             GuildFeature = "ROLE_ICONS"
 	GuildFeatureRoleSubscriptionsAvailableForPurchase GuildFeature = "ROLE_SUBSCRIPTIONS_AVAILABLE_FOR_PURCHASE"
@@ -1462,6 +1656,70 @@ type Role struct {
 	// This is a combination of bit masks; the presence of a certain flag can
 	// be checked by performing a bitwise AND between this int and the flag.
 	Flags RoleFlags `json:"flags"`
+
+	Colors *RoleColors `json:"colors,omitempty"`
+	Tags   *RoleTags   `json:"tags,omitempty"`
+}
+
+type RoleColors struct {
+	PrimaryColor   int  `json:"primary_color"`
+	SecondaryColor *int `json:"secondary_color"`
+	TertiaryColor  *int `json:"tertiary_color"`
+}
+
+type RoleTags struct {
+	BotID                  string
+	IntegrationID          string
+	SubscriptionListingID  string
+	IsPremiumSubscriber    bool
+	IsAvailableForPurchase bool
+	IsGuildConnections     bool
+}
+
+func (t *RoleTags) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	*t = RoleTags{}
+	for key, target := range map[string]*string{
+		"bot_id":                  &t.BotID,
+		"integration_id":          &t.IntegrationID,
+		"subscription_listing_id": &t.SubscriptionListingID,
+	} {
+		if raw, ok := fields[key]; ok {
+			if err := json.Unmarshal(raw, target); err != nil {
+				return err
+			}
+		}
+	}
+	_, t.IsPremiumSubscriber = fields["premium_subscriber"]
+	_, t.IsAvailableForPurchase = fields["available_for_purchase"]
+	_, t.IsGuildConnections = fields["guild_connections"]
+	return nil
+}
+
+func (t RoleTags) MarshalJSON() ([]byte, error) {
+	fields := map[string]interface{}{}
+	if t.BotID != "" {
+		fields["bot_id"] = t.BotID
+	}
+	if t.IntegrationID != "" {
+		fields["integration_id"] = t.IntegrationID
+	}
+	if t.SubscriptionListingID != "" {
+		fields["subscription_listing_id"] = t.SubscriptionListingID
+	}
+	if t.IsPremiumSubscriber {
+		fields["premium_subscriber"] = nil
+	}
+	if t.IsAvailableForPurchase {
+		fields["available_for_purchase"] = nil
+	}
+	if t.IsGuildConnections {
+		fields["guild_connections"] = nil
+	}
+	return Marshal(fields)
 }
 
 // RoleFlags represent the flags of a Role.
@@ -1513,7 +1771,8 @@ type RoleParams struct {
 	UnicodeEmoji *string `json:"unicode_emoji,omitempty"`
 	// The role's icon image encoded in base64.
 	// NOTE: can only be set if the guild has the ROLE_ICONS feature.
-	Icon *string `json:"icon,omitempty"`
+	Icon   *string     `json:"icon,omitempty"`
+	Colors *RoleColors `json:"colors,omitempty"`
 }
 
 // Roles are a collection of Role
@@ -1580,10 +1839,13 @@ func (t *TimeStamps) UnmarshalJSON(b []byte) error {
 
 // An Assets struct contains assets and labels used in the rich presence "playing .." Game
 type Assets struct {
-	LargeImageID string `json:"large_image,omitempty"`
-	SmallImageID string `json:"small_image,omitempty"`
-	LargeText    string `json:"large_text,omitempty"`
-	SmallText    string `json:"small_text,omitempty"`
+	LargeImageID     string `json:"large_image,omitempty"`
+	SmallImageID     string `json:"small_image,omitempty"`
+	LargeText        string `json:"large_text,omitempty"`
+	SmallText        string `json:"small_text,omitempty"`
+	LargeURL         string `json:"large_url,omitempty"`
+	SmallURL         string `json:"small_url,omitempty"`
+	InviteCoverImage string `json:"invite_cover_image,omitempty"`
 }
 
 // MemberFlags represent flags of a guild member.
@@ -1599,7 +1861,13 @@ const (
 	// MemberFlagBypassesVerification indicates whether the Member is exempt from guild verification requirements.
 	MemberFlagBypassesVerification MemberFlags = 1 << 2
 	// MemberFlagStartedOnboarding indicates whether the Member has started onboarding.
-	MemberFlagStartedOnboarding MemberFlags = 1 << 3
+	MemberFlagStartedOnboarding            MemberFlags = 1 << 3
+	MemberFlagIsGuest                      MemberFlags = 1 << 4
+	MemberFlagStartedHomeActions           MemberFlags = 1 << 5
+	MemberFlagCompletedHomeActions         MemberFlags = 1 << 6
+	MemberFlagAutomodQuarantinedUsername   MemberFlags = 1 << 7
+	MemberFlagDmSettingsUpsellAcknowledged MemberFlags = 1 << 9
+	MemberFlagAutomodQuarantinedGuildTag   MemberFlags = 1 << 10
 )
 
 // A Member stores user information for Guild members. A guild
@@ -1648,6 +1916,9 @@ type Member struct {
 	// The time at which the member's timeout will expire.
 	// Time in the past or nil if the user is not timed out.
 	CommunicationDisabledUntil *time.Time `json:"communication_disabled_until"`
+
+	AvatarDecorationData *AvatarDecorationData `json:"avatar_decoration_data,omitempty"`
+	Collectibles         *Collectibles         `json:"collectibles,omitempty"`
 }
 
 // Mention creates a member mention
@@ -1782,7 +2053,8 @@ type AutoModerationRuleEventType int
 // Auto moderation rule event types.
 const (
 	// AutoModerationEventMessageSend is checked when a member sends or edits a message in the guild
-	AutoModerationEventMessageSend AutoModerationRuleEventType = 1
+	AutoModerationEventMessageSend  AutoModerationRuleEventType = 1
+	AutoModerationEventMemberUpdate AutoModerationRuleEventType = 2
 )
 
 // AutoModerationRuleTriggerType represents the type of content which can trigger the rule.
@@ -1794,6 +2066,8 @@ const (
 	AutoModerationEventTriggerHarmfulLink   AutoModerationRuleTriggerType = 2
 	AutoModerationEventTriggerSpam          AutoModerationRuleTriggerType = 3
 	AutoModerationEventTriggerKeywordPreset AutoModerationRuleTriggerType = 4
+	AutoModerationEventTriggerMentionSpam   AutoModerationRuleTriggerType = 5
+	AutoModerationEventTriggerMemberProfile AutoModerationRuleTriggerType = 6
 )
 
 // AutoModerationKeywordPreset represents an internally pre-defined wordset.
@@ -1825,7 +2099,8 @@ type AutoModerationTriggerMetadata struct {
 
 	// Total number of unique role and user mentions allowed per message.
 	// NOTE: should be only used with mention spam trigger type.
-	MentionTotalLimit int `json:"mention_total_limit,omitempty"`
+	MentionTotalLimit            int  `json:"mention_total_limit,omitempty"`
+	MentionRaidProtectionEnabled bool `json:"mention_raid_protection_enabled,omitempty"`
 }
 
 // AutoModerationActionType represents an action which will execute whenever a rule is triggered.
@@ -1833,9 +2108,10 @@ type AutoModerationActionType int
 
 // Auto moderation actions types.
 const (
-	AutoModerationRuleActionBlockMessage     AutoModerationActionType = 1
-	AutoModerationRuleActionSendAlertMessage AutoModerationActionType = 2
-	AutoModerationRuleActionTimeout          AutoModerationActionType = 3
+	AutoModerationRuleActionBlockMessage           AutoModerationActionType = 1
+	AutoModerationRuleActionSendAlertMessage       AutoModerationActionType = 2
+	AutoModerationRuleActionTimeout                AutoModerationActionType = 3
+	AutoModerationRuleActionBlockMemberInteraction AutoModerationActionType = 4
 )
 
 // AutoModerationActionMetadata represents additional metadata needed during execution for a specific action type.
@@ -2058,6 +2334,7 @@ type AuditLogOptions struct {
 	AutoModerationRuleName        string               `json:"auto_moderation_rule_name"`
 	AutoModerationRuleTriggerType string               `json:"auto_moderation_rule_trigger_type"`
 	IntegrationType               string               `json:"integration_type"`
+	Status                        string               `json:"status"`
 }
 
 // AuditLogOptionsType of the AuditLogOption
@@ -2084,6 +2361,7 @@ const (
 	AuditLogActionChannelOverwriteCreate AuditLogAction = 13
 	AuditLogActionChannelOverwriteUpdate AuditLogAction = 14
 	AuditLogActionChannelOverwriteDelete AuditLogAction = 15
+	AuditLogActionChannelPositionUpdate  AuditLogAction = 16
 
 	AuditLogActionMemberKick       AuditLogAction = 20
 	AuditLogActionMemberPrune      AuditLogAction = 21
@@ -2095,9 +2373,10 @@ const (
 	AuditLogActionMemberDisconnect AuditLogAction = 27
 	AuditLogActionBotAdd           AuditLogAction = 28
 
-	AuditLogActionRoleCreate AuditLogAction = 30
-	AuditLogActionRoleUpdate AuditLogAction = 31
-	AuditLogActionRoleDelete AuditLogAction = 32
+	AuditLogActionRoleCreate         AuditLogAction = 30
+	AuditLogActionRoleUpdate         AuditLogAction = 31
+	AuditLogActionRoleDelete         AuditLogAction = 32
+	AuditLogActionRolePositionUpdate AuditLogAction = 33
 
 	AuditLogActionInviteCreate AuditLogAction = 40
 	AuditLogActionInviteUpdate AuditLogAction = 41
@@ -2137,12 +2416,17 @@ const (
 
 	AuditLogActionApplicationCommandPermissionUpdate AuditLogAction = 121
 
+	AuditLogActionSoundboardSoundCreate AuditLogAction = 130
+	AuditLogActionSoundboardSoundUpdate AuditLogAction = 131
+	AuditLogActionSoundboardSoundDelete AuditLogAction = 132
+
 	AuditLogActionAutoModerationRuleCreate                AuditLogAction = 140
 	AuditLogActionAutoModerationRuleUpdate                AuditLogAction = 141
 	AuditLogActionAutoModerationRuleDelete                AuditLogAction = 142
 	AuditLogActionAutoModerationBlockMessage              AuditLogAction = 143
 	AuditLogActionAutoModerationFlagToChannel             AuditLogAction = 144
 	AuditLogActionAutoModerationUserCommunicationDisabled AuditLogAction = 145
+	AuditLogActionAutoModerationQuarantineUser            AuditLogAction = 146
 
 	AuditLogActionCreatorMonetizationRequestCreated AuditLogAction = 150
 	AuditLogActionCreatorMonetizationTermsAccepted  AuditLogAction = 151
@@ -2153,8 +2437,10 @@ const (
 	AuditLogActionOnboardingCreate       AuditLogAction = 166
 	AuditLogActionOnboardingUpdate       AuditLogAction = 167
 
-	AuditLogActionHomeSettingsCreate = 190
-	AuditLogActionHomeSettingsUpdate = 191
+	AuditLogActionHomeSettingsCreate       AuditLogAction = 190
+	AuditLogActionHomeSettingsUpdate       AuditLogAction = 191
+	AuditLogActionVoiceChannelStatusCreate AuditLogAction = 192
+	AuditLogActionVoiceChannelStatusDelete AuditLogAction = 193
 )
 
 // GuildMemberParams stores data needed to update a member
@@ -2281,39 +2567,88 @@ type GatewayStatusUpdate struct {
 // Activity defines the Activity sent with GatewayStatusUpdate
 // https://discord.com/developers/docs/topics/gateway#activity-object
 type Activity struct {
-	Name          string       `json:"name"`
-	Type          ActivityType `json:"type"`
-	URL           string       `json:"url,omitempty"`
-	CreatedAt     time.Time    `json:"created_at"`
-	ApplicationID string       `json:"application_id,omitempty"`
-	State         string       `json:"state,omitempty"`
-	Details       string       `json:"details,omitempty"`
-	Timestamps    TimeStamps   `json:"timestamps,omitempty"`
-	Emoji         Emoji        `json:"emoji,omitempty"`
-	Party         Party        `json:"party,omitempty"`
-	Assets        Assets       `json:"assets,omitempty"`
-	Secrets       Secrets      `json:"secrets,omitempty"`
-	Instance      bool         `json:"instance,omitempty"`
-	Flags         int          `json:"flags,omitempty"`
+	Name              string             `json:"name"`
+	Type              ActivityType       `json:"type"`
+	URL               string             `json:"url,omitempty"`
+	CreatedAt         time.Time          `json:"created_at"`
+	ApplicationID     string             `json:"application_id,omitempty"`
+	State             string             `json:"state,omitempty"`
+	Details           string             `json:"details,omitempty"`
+	Timestamps        TimeStamps         `json:"timestamps,omitempty"`
+	Emoji             Emoji              `json:"emoji,omitempty"`
+	Party             Party              `json:"party,omitempty"`
+	Assets            Assets             `json:"assets,omitempty"`
+	Secrets           Secrets            `json:"secrets,omitempty"`
+	Instance          bool               `json:"instance,omitempty"`
+	Flags             ActivityFlags      `json:"flags,omitempty"`
+	DetailsURL        string             `json:"details_url,omitempty"`
+	StateURL          string             `json:"state_url,omitempty"`
+	StatusDisplayType *StatusDisplayType `json:"status_display_type,omitempty"`
+	Buttons           []ActivityButton   `json:"buttons,omitempty"`
 }
+
+type ActivityButton struct {
+	Label string `json:"label"`
+	URL   string `json:"url,omitempty"`
+}
+
+func (b *ActivityButton) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		*b = ActivityButton{}
+		return json.Unmarshal(data, &b.Label)
+	}
+	type activityButton ActivityButton
+	var v activityButton
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*b = ActivityButton(v)
+	return nil
+}
+
+type StatusDisplayType int
+
+const (
+	StatusDisplayTypeName    StatusDisplayType = 0
+	StatusDisplayTypeState   StatusDisplayType = 1
+	StatusDisplayTypeDetails StatusDisplayType = 2
+)
+
+type ActivityFlags int
+
+const (
+	ActivityFlagsInstance                 ActivityFlags = 1 << 0
+	ActivityFlagsJoin                     ActivityFlags = 1 << 1
+	ActivityFlagsSpectate                 ActivityFlags = 1 << 2
+	ActivityFlagsJoinRequest              ActivityFlags = 1 << 3
+	ActivityFlagsSync                     ActivityFlags = 1 << 4
+	ActivityFlagsPlay                     ActivityFlags = 1 << 5
+	ActivityFlagsPartyPrivacyFriends      ActivityFlags = 1 << 6
+	ActivityFlagsPartyPrivacyVoiceChannel ActivityFlags = 1 << 7
+	ActivityFlagsEmbedded                 ActivityFlags = 1 << 8
+)
 
 // UnmarshalJSON is a custom unmarshaljson to make CreatedAt a time.Time instead of an int
 func (activity *Activity) UnmarshalJSON(b []byte) error {
 	temp := struct {
-		Name          string       `json:"name"`
-		Type          ActivityType `json:"type"`
-		URL           string       `json:"url,omitempty"`
-		CreatedAt     int64        `json:"created_at"`
-		ApplicationID json.Number  `json:"application_id,omitempty"`
-		State         string       `json:"state,omitempty"`
-		Details       string       `json:"details,omitempty"`
-		Timestamps    TimeStamps   `json:"timestamps,omitempty"`
-		Emoji         Emoji        `json:"emoji,omitempty"`
-		Party         Party        `json:"party,omitempty"`
-		Assets        Assets       `json:"assets,omitempty"`
-		Secrets       Secrets      `json:"secrets,omitempty"`
-		Instance      bool         `json:"instance,omitempty"`
-		Flags         int          `json:"flags,omitempty"`
+		Name              string             `json:"name"`
+		Type              ActivityType       `json:"type"`
+		URL               string             `json:"url,omitempty"`
+		CreatedAt         int64              `json:"created_at"`
+		ApplicationID     json.Number        `json:"application_id,omitempty"`
+		State             string             `json:"state,omitempty"`
+		Details           string             `json:"details,omitempty"`
+		Timestamps        TimeStamps         `json:"timestamps,omitempty"`
+		Emoji             Emoji              `json:"emoji,omitempty"`
+		Party             Party              `json:"party,omitempty"`
+		Assets            Assets             `json:"assets,omitempty"`
+		Secrets           Secrets            `json:"secrets,omitempty"`
+		Instance          bool               `json:"instance,omitempty"`
+		Flags             ActivityFlags      `json:"flags,omitempty"`
+		DetailsURL        string             `json:"details_url,omitempty"`
+		StateURL          string             `json:"state_url,omitempty"`
+		StatusDisplayType *StatusDisplayType `json:"status_display_type,omitempty"`
+		Buttons           []ActivityButton   `json:"buttons,omitempty"`
 	}{}
 	err := Unmarshal(b, &temp)
 	if err != nil {
@@ -2333,6 +2668,10 @@ func (activity *Activity) UnmarshalJSON(b []byte) error {
 	activity.Timestamps = temp.Timestamps
 	activity.Type = temp.Type
 	activity.URL = temp.URL
+	activity.DetailsURL = temp.DetailsURL
+	activity.StateURL = temp.StateURL
+	activity.StatusDisplayType = temp.StatusDisplayType
+	activity.Buttons = temp.Buttons
 	return nil
 }
 
@@ -2569,9 +2908,9 @@ type SubscriptionStatus int
 
 // Valid SubscriptionStatus values
 const (
-	SubscriptionStatusActive   = 0
-	SubscriptionStatusEnding   = 1
-	SubscriptionStatusInactive = 2
+	SubscriptionStatusActive   SubscriptionStatus = 0
+	SubscriptionStatusInactive SubscriptionStatus = 1
+	SubscriptionStatusEnding   SubscriptionStatus = 2
 )
 
 // EntitlementType is the type of entitlement (see EntitlementType* consts)
@@ -2580,14 +2919,14 @@ type EntitlementType int
 
 // Valid EntitlementType values
 const (
-	EntitlementTypePurchase                = 1
-	EntitlementTypePremiumSubscription     = 2
-	EntitlementTypeDeveloperGift           = 3
-	EntitlementTypeTestModePurchase        = 4
-	EntitlementTypeFreePurchase            = 5
-	EntitlementTypeUserGift                = 6
-	EntitlementTypePremiumPurchase         = 7
-	EntitlementTypeApplicationSubscription = 8
+	EntitlementTypePurchase                EntitlementType = 1
+	EntitlementTypePremiumSubscription     EntitlementType = 2
+	EntitlementTypeDeveloperGift           EntitlementType = 3
+	EntitlementTypeTestModePurchase        EntitlementType = 4
+	EntitlementTypeFreePurchase            EntitlementType = 5
+	EntitlementTypeUserGift                EntitlementType = 6
+	EntitlementTypePremiumPurchase         EntitlementType = 7
+	EntitlementTypeApplicationSubscription EntitlementType = 8
 )
 
 // Entitlement represents that a user or guild has access to a premium offering
@@ -2754,6 +3093,9 @@ const (
 
 	// Allows user-installed apps to send public responses. When disabled, users will still be allowed to use their apps but the responses will be ephemeral. This only applies to apps not also installed to the server.
 	PermissionUseExternalApps = 1 << 50
+
+	PermissionPinMessages    = 1 << 51
+	PermissionBypassSlowmode = 1 << 52
 )
 
 // Constants for the different bit offsets of voice permissions
@@ -2796,6 +3138,8 @@ const (
 
 	// Allows the usage of custom soundboard sounds from other servers.
 	PermissionUseExternalSounds = 1 << 45
+
+	PermissionSetVoiceChannelStatus = 1 << 48
 )
 
 // Constants for general management.
@@ -2876,7 +3220,19 @@ const (
 		PermissionEmbedLinks |
 		PermissionAttachFiles |
 		PermissionReadMessageHistory |
-		PermissionMentionEveryone
+		PermissionMentionEveryone |
+		PermissionUseExternalEmojis |
+		PermissionUseApplicationCommands |
+		PermissionManageThreads |
+		PermissionCreatePublicThreads |
+		PermissionCreatePrivateThreads |
+		PermissionUseExternalStickers |
+		PermissionSendMessagesInThreads |
+		PermissionSendVoiceMessages |
+		PermissionSendPolls |
+		PermissionUseExternalApps |
+		PermissionPinMessages |
+		PermissionBypassSlowmode
 	PermissionAllVoice = PermissionViewChannel |
 		PermissionVoiceConnect |
 		PermissionVoiceSpeak |
@@ -2884,21 +3240,35 @@ const (
 		PermissionVoiceDeafenMembers |
 		PermissionVoiceMoveMembers |
 		PermissionVoiceUseVAD |
-		PermissionVoicePrioritySpeaker
+		PermissionVoicePrioritySpeaker |
+		PermissionUseEmbeddedActivities |
+		PermissionUseSoundboard |
+		PermissionUseExternalSounds |
+		PermissionSetVoiceChannelStatus
 	PermissionAllChannel = PermissionAllText |
 		PermissionAllVoice |
 		PermissionCreateInstantInvite |
 		PermissionManageRoles |
 		PermissionManageChannels |
 		PermissionAddReactions |
-		PermissionViewAuditLogs
+		PermissionViewAuditLogs |
+		PermissionVoiceRequestToSpeak
 	PermissionAll = PermissionAllChannel |
 		PermissionKickMembers |
 		PermissionBanMembers |
 		PermissionManageServer |
 		PermissionAdministrator |
 		PermissionManageWebhooks |
-		PermissionManageEmojis
+		PermissionManageEmojis |
+		PermissionVoiceStreamVideo |
+		PermissionViewGuildInsights |
+		PermissionChangeNickname |
+		PermissionManageNicknames |
+		PermissionManageEvents |
+		PermissionModerateMembers |
+		PermissionViewCreatorMonetizationAnalytics |
+		PermissionCreateGuildExpressions |
+		PermissionCreateEvents
 )
 
 // Block contains Discord JSON Error Response codes
