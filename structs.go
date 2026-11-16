@@ -1557,6 +1557,119 @@ type GuildPruneParams struct {
 	IncludeRoles      []string `json:"include_roles,omitempty"`
 }
 
+type GuildBansBulkCreateResult struct {
+	BannedUsers []string `json:"banned_users"`
+	FailedUsers []string `json:"failed_users"`
+}
+
+type GuildCurrentMemberParams struct {
+	Nick   string `json:"nick,omitempty"`
+	Avatar string `json:"avatar,omitempty"`
+	Banner string `json:"banner,omitempty"`
+	Bio    string `json:"bio,omitempty"`
+}
+
+type GuildWelcomeScreenParams struct {
+	Enabled         *bool                        `json:"enabled,omitempty"`
+	WelcomeChannels []*GuildWelcomeScreenChannel `json:"welcome_channels,omitempty"`
+	Description     *string                      `json:"description,omitempty"`
+}
+
+type GuildWidget struct {
+	ID            string     `json:"id"`
+	Name          string     `json:"name"`
+	InstantInvite string     `json:"instant_invite"`
+	Channels      []*Channel `json:"channels"`
+	Members       []*User    `json:"members"`
+	PresenceCount int        `json:"presence_count"`
+}
+
+type GuildWidgetStyle string
+
+const (
+	GuildWidgetStyleShield  GuildWidgetStyle = "shield"
+	GuildWidgetStyleBanner1 GuildWidgetStyle = "banner1"
+	GuildWidgetStyleBanner2 GuildWidgetStyle = "banner2"
+	GuildWidgetStyleBanner3 GuildWidgetStyle = "banner3"
+	GuildWidgetStyleBanner4 GuildWidgetStyle = "banner4"
+)
+
+type GuildIncidentActionsParams struct {
+	InvitesDisabledUntil *time.Time `json:"invites_disabled_until"`
+	DMsDisabledUntil     *time.Time `json:"dms_disabled_until"`
+}
+
+type CurrentUserVoiceStateParams struct {
+	ChannelID               string     `json:"channel_id,omitempty"`
+	Suppress                *bool      `json:"suppress,omitempty"`
+	RequestToSpeakTimestamp *time.Time `json:"request_to_speak_timestamp,omitempty"`
+}
+
+type UserVoiceStateParams struct {
+	ChannelID string `json:"channel_id,omitempty"`
+	Suppress  *bool  `json:"suppress,omitempty"`
+}
+
+type CurrentApplicationParams struct {
+	CustomInstallURL               *string                                                          `json:"custom_install_url,omitempty"`
+	Description                    *string                                                          `json:"description,omitempty"`
+	RoleConnectionsVerificationURL *string                                                          `json:"role_connections_verification_url,omitempty"`
+	InstallParams                  *ApplicationInstallParams                                        `json:"install_params,omitempty"`
+	IntegrationTypesConfig         map[ApplicationIntegrationType]*ApplicationIntegrationTypeConfig `json:"integration_types_config,omitempty"`
+	Flags                          *ApplicationFlags                                                `json:"flags,omitempty"`
+	Icon                           *string                                                          `json:"icon,omitempty"`
+	CoverImage                     *string                                                          `json:"cover_image,omitempty"`
+	InteractionsEndpointURL        *string                                                          `json:"interactions_endpoint_url,omitempty"`
+	Tags                           *[]string                                                        `json:"tags,omitempty"`
+	EventWebhooksURL               *string                                                          `json:"event_webhooks_url,omitempty"`
+	EventWebhooksStatus            ApplicationWebhookEventStatus                                    `json:"event_webhooks_status,omitempty"`
+	EventWebhooksTypes             *[]string                                                        `json:"event_webhooks_types,omitempty"`
+}
+
+type OAuth2Authorization struct {
+	Application *Application `json:"application"`
+	Scopes      []string     `json:"scopes"`
+	Expires     time.Time    `json:"expires"`
+	User        *User        `json:"user,omitempty"`
+}
+
+type ChannelInviteParams struct {
+	MaxAge              *int             `json:"max_age,omitempty"`
+	MaxUses             int              `json:"max_uses,omitempty"`
+	Temporary           bool             `json:"temporary,omitempty"`
+	Unique              bool             `json:"unique,omitempty"`
+	TargetType          InviteTargetType `json:"target_type,omitempty"`
+	TargetUserID        string           `json:"target_user_id,omitempty"`
+	TargetApplicationID string           `json:"target_application_id,omitempty"`
+	TargetUserIDs       []string         `json:"target_user_ids,omitempty"`
+	RoleIDs             []string         `json:"role_ids,omitempty"`
+	TargetUsersFile     *File            `json:"-"`
+}
+
+type InviteTargetUsersJobStatus struct {
+	Status         InviteTargetUsersJobStatusType `json:"status"`
+	TotalUsers     int                            `json:"total_users"`
+	ProcessedUsers int                            `json:"processed_users"`
+	CreatedAt      *time.Time                     `json:"created_at"`
+	CompletedAt    *time.Time                     `json:"completed_at"`
+	ErrorMessage   string                         `json:"error_message"`
+}
+
+type InviteTargetUsersJobStatusType int
+
+const (
+	InviteTargetUsersJobStatusTypeUnspecified InviteTargetUsersJobStatusType = 0
+	InviteTargetUsersJobStatusTypeProcessing  InviteTargetUsersJobStatusType = 1
+	InviteTargetUsersJobStatusTypeCompleted   InviteTargetUsersJobStatusType = 2
+	InviteTargetUsersJobStatusTypeFailed      InviteTargetUsersJobStatusType = 3
+)
+
+type GuildStickerParams struct {
+	Name        string  `json:"name,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Tags        string  `json:"tags,omitempty"`
+}
+
 type GuildMessagesSearchParams struct {
 	Limit                int
 	Offset               int
@@ -3015,6 +3128,8 @@ type EntitlementFilterOptions struct {
 
 	// Optional whether or not ended entitlements should be omitted.
 	ExcludeEnded bool
+
+	ExcludeDeleted *bool
 }
 
 // MessagePin contains information about a pinned message, and the message itself

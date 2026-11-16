@@ -88,6 +88,14 @@ var (
 	EndpointGuildRole                = func(gID, rID string) string { return EndpointGuilds + gID + "/roles/" + rID }
 	EndpointGuildRoleMemberCounts    = func(gID string) string { return EndpointGuildRoles(gID) + "/member-counts" }
 	EndpointGuildMessagesSearch      = func(gID string) string { return EndpointGuild(gID) + "/messages/search" }
+	EndpointGuildBulkBan             = func(gID string) string { return EndpointGuild(gID) + "/bulk-ban" }
+	EndpointGuildWelcomeScreen       = func(gID string) string { return EndpointGuild(gID) + "/welcome-screen" }
+	EndpointGuildVanityURL           = func(gID string) string { return EndpointGuild(gID) + "/vanity-url" }
+	EndpointGuildWidgetJSON          = func(gID string) string { return EndpointGuild(gID) + "/widget.json" }
+	EndpointGuildWidgetImage         = func(gID string) string { return EndpointGuild(gID) + "/widget.png" }
+	EndpointGuildIncidentActions     = func(gID string) string { return EndpointGuild(gID) + "/incident-actions" }
+	EndpointGuildMemberPermissions   = func(gID, uID string) string { return EndpointGuild(gID) + "/permissions/member/" + uID }
+	EndpointGuildRolePermissions     = func(gID, rID string) string { return EndpointGuild(gID) + "/permissions/role/" + rID }
 	EndpointGuildInvites             = func(gID string) string { return EndpointGuilds + gID + "/invites" }
 	EndpointGuildWidget              = func(gID string) string { return EndpointGuilds + gID + "/widget" }
 	EndpointGuildEmbed               = EndpointGuildWidget
@@ -138,6 +146,10 @@ var (
 	EndpointChannelJoinedPrivateArchivedThreads = func(cID string) string { return EndpointChannel(cID) + "/users/@me/threads/archived/private" }
 	EndpointChannelPermissions                  = func(cID string) string { return EndpointChannels + cID + "/permissions" }
 	EndpointChannelPermission                   = func(cID, tID string) string { return EndpointChannels + cID + "/permissions/" + tID }
+	EndpointChannelMemberPermissions            = func(cID, uID string) string { return EndpointChannelPermissions(cID) + "/member/" + uID }
+	EndpointChannelRolePermissions              = func(cID, rID string) string { return EndpointChannelPermissions(cID) + "/role/" + rID }
+	EndpointChannelRecipient                    = func(cID, uID string) string { return EndpointChannel(cID) + "/recipients/" + uID }
+	EndpointChannelVoiceStatus                  = func(cID string) string { return EndpointChannel(cID) + "/voice-status" }
 	EndpointChannelInvites                      = func(cID string) string { return EndpointChannels + cID + "/invites" }
 	EndpointChannelTyping                       = func(cID string) string { return EndpointChannels + cID + "/typing" }
 	EndpointChannelMessages                     = func(cID string) string { return EndpointChannels + cID + "/messages" }
@@ -155,6 +167,7 @@ var (
 
 	EndpointSticker            = func(sID string) string { return EndpointStickers + sID }
 	EndpointNitroStickersPacks = EndpointAPI + "sticker-packs"
+	EndpointStickerPack        = func(pID string) string { return EndpointNitroStickersPacks + "/" + pID }
 
 	EndpointChannelWebhooks = func(cID string) string { return EndpointChannel(cID) + "/webhooks" }
 	EndpointWebhook         = func(wID string) string { return EndpointWebhooks + wID }
@@ -239,7 +252,12 @@ var (
 		return EndpointWebhookMessage(aID, iToken, mID)
 	}
 
-	EndpointInvite = func(iID string) string { return EndpointAPI + "invites/" + iID }
+	EndpointInvite                      = func(iID string) string { return EndpointAPI + "invites/" + iID }
+	EndpointInviteTargetUsers           = func(iID string) string { return EndpointInvite(iID) + "/target-users" }
+	EndpointInviteTargetUsersJobStatus  = func(iID string) string { return EndpointInviteTargetUsers(iID) + "/job-status" }
+	EndpointInviteTargetUser            = func(iID, uID string) string { return EndpointInviteTargetUsers(iID) + "/" + uID }
+	EndpointInviteTargetUsersBulkAdd    = func(iID string) string { return EndpointInviteTargetUsers(iID) + "/bulk-add" }
+	EndpointInviteTargetUsersBulkDelete = func(iID string) string { return EndpointInviteTargetUsers(iID) + "/bulk-delete" }
 
 	EndpointEmoji         = func(eID string) string { return EndpointCDN + "emojis/" + eID + ".png" }
 	EndpointEmojiAnimated = func(eID string) string { return EndpointCDN + "emojis/" + eID + ".gif" }
@@ -247,6 +265,7 @@ var (
 	EndpointApplications                      = EndpointAPI + "applications"
 	EndpointApplication                       = func(aID string) string { return EndpointApplications + "/" + aID }
 	EndpointApplicationRoleConnectionMetadata = func(aID string) string { return EndpointApplication(aID) + "/role-connections/metadata" }
+	EndpointApplicationActivityInstance       = func(aID, iID string) string { return EndpointApplication(aID) + "/activity-instances/" + iID }
 
 	EndpointApplicationEmojis = func(aID string) string { return EndpointApplication(aID) + "/emojis" }
 	EndpointApplicationEmoji  = func(aID, eID string) string { return EndpointApplication(aID) + "/emojis/" + eID }
@@ -256,6 +275,7 @@ var (
 	EndpointOAuth2Application       = func(aID string) string { return EndpointOAuth2Applications + "/" + aID }
 	EndpointOAuth2ApplicationsBot   = func(aID string) string { return EndpointOAuth2Applications + "/" + aID + "/bot" }
 	EndpointOAuth2ApplicationAssets = func(aID string) string { return EndpointOAuth2Applications + "/" + aID + "/assets" }
+	EndpointOAuth2Me                = EndpointOAuth2 + "@me"
 
 	// TODO: Deprecated, remove in the next release
 	EndpointOauth2                  = EndpointOAuth2

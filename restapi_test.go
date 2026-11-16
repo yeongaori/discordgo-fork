@@ -106,7 +106,7 @@ func TestUserGuilds(t *testing.T) {
 		t.Skip("Cannot TestUserGuilds, dg not set.")
 	}
 
-	_, err := dg.UserGuilds(10, "", "", false)
+	_, err := dg.UserGuilds(10, "", "", false, nil)
 	if err != nil {
 		t.Errorf(err.Error())
 	}

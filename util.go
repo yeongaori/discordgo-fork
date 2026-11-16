@@ -76,6 +76,43 @@ func MultipartBodyWithJSON(data interface{}, files []*File) (requestContentType 
 	return bodywriter.FormDataContentType(), body.Bytes(), nil
 }
 
+func multipartBodyWithFields(fields map[string]string, fileField string, file *File) (requestContentType string, requestBody []byte, err error) {
+	body := &bytes.Buffer{}
+	bodywriter := multipart.NewWriter(body)
+
+	for key, value := range fields {
+		if err = bodywriter.WriteField(key, value); err != nil {
+			return
+		}
+	}
+
+	if file != nil {
+		h := make(textproto.MIMEHeader)
+		h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`, fileField, quoteEscaper.Replace(file.Name)))
+		contentType := file.ContentType
+		if contentType == "" {
+			contentType = "application/octet-stream"
+		}
+		h.Set("Content-Type", contentType)
+
+		var p io.Writer
+		p, err = bodywriter.CreatePart(h)
+		if err != nil {
+			return
+		}
+		if _, err = io.Copy(p, file.Reader); err != nil {
+			return
+		}
+	}
+
+	err = bodywriter.Close()
+	if err != nil {
+		return
+	}
+
+	return bodywriter.FormDataContentType(), body.Bytes(), nil
+}
+
 func avatarURL(avatarHash, defaultAvatarURL, staticAvatarURL, animatedAvatarURL, size string) string {
 	var URL string
 	if avatarHash == "" {
