@@ -1041,6 +1041,26 @@ type Guild struct {
 	WelcomeScreen             *GuildWelcomeScreen    `json:"welcome_screen,omitempty"`
 	GuildScheduledEvents      []*GuildScheduledEvent `json:"guild_scheduled_events,omitempty"`
 	IncidentsData             *GuildIncidentsData    `json:"incidents_data,omitempty"`
+	SoundboardSounds          []*SoundboardSound     `json:"soundboard_sounds,omitempty"`
+}
+
+type SoundboardSound struct {
+	Name      string  `json:"name"`
+	SoundID   string  `json:"sound_id"`
+	Volume    float64 `json:"volume"`
+	EmojiID   string  `json:"emoji_id,omitempty"`
+	EmojiName string  `json:"emoji_name,omitempty"`
+	GuildID   string  `json:"guild_id,omitempty"`
+	Available bool    `json:"available"`
+	User      *User   `json:"user,omitempty"`
+}
+
+type GuildSoundboardSoundParams struct {
+	Name      string   `json:"name,omitempty"`
+	Sound     string   `json:"sound,omitempty"`
+	Volume    *float64 `json:"volume,omitempty"`
+	EmojiID   *string  `json:"emoji_id,omitempty"`
+	EmojiName *string  `json:"emoji_name,omitempty"`
 }
 
 type GuildIncidentsData struct {

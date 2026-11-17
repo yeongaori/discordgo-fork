@@ -193,6 +193,29 @@ type GuildStickersUpdate struct {
 	Stickers []*Sticker `json:"stickers"`
 }
 
+type GuildSoundboardSoundCreate struct {
+	*SoundboardSound
+}
+
+type GuildSoundboardSoundUpdate struct {
+	*SoundboardSound
+}
+
+type GuildSoundboardSoundDelete struct {
+	SoundID string `json:"sound_id"`
+	GuildID string `json:"guild_id"`
+}
+
+type GuildSoundboardSoundsUpdate struct {
+	SoundboardSounds []*SoundboardSound `json:"soundboard_sounds"`
+	GuildID          string             `json:"guild_id"`
+}
+
+type SoundboardSounds struct {
+	SoundboardSounds []*SoundboardSound `json:"soundboard_sounds"`
+	GuildID          string             `json:"guild_id"`
+}
+
 // A GuildMembersChunk is the data for a GuildMembersChunk event.
 type GuildMembersChunk struct {
 	GuildID    string      `json:"guild_id"`

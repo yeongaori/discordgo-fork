@@ -111,6 +111,8 @@ var (
 	EndpointGuildBannerAnimated      = func(gID, hash string) string { return EndpointCDNBanners + gID + "/" + hash + ".gif" }
 	EndpointGuildStickers            = func(gID string) string { return EndpointGuilds + gID + "/stickers" }
 	EndpointGuildSticker             = func(gID, sID string) string { return EndpointGuilds + gID + "/stickers/" + sID }
+	EndpointGuildSoundboardSounds    = func(gID string) string { return EndpointGuilds + gID + "/soundboard-sounds" }
+	EndpointGuildSoundboardSound     = func(gID, sID string) string { return EndpointGuildSoundboardSounds(gID) + "/" + sID }
 	EndpointStageInstance            = func(cID string) string { return EndpointStageInstances + "/" + cID }
 	EndpointGuildScheduledEvents     = func(gID string) string { return EndpointGuilds + gID + "/scheduled-events" }
 	EndpointGuildScheduledEvent      = func(gID, eID string) string { return EndpointGuilds + gID + "/scheduled-events/" + eID }
@@ -150,6 +152,7 @@ var (
 	EndpointChannelRolePermissions              = func(cID, rID string) string { return EndpointChannelPermissions(cID) + "/role/" + rID }
 	EndpointChannelRecipient                    = func(cID, uID string) string { return EndpointChannel(cID) + "/recipients/" + uID }
 	EndpointChannelVoiceStatus                  = func(cID string) string { return EndpointChannel(cID) + "/voice-status" }
+	EndpointChannelSendSoundboardSound          = func(cID string) string { return EndpointChannel(cID) + "/send-soundboard-sound" }
 	EndpointChannelInvites                      = func(cID string) string { return EndpointChannels + cID + "/invites" }
 	EndpointChannelTyping                       = func(cID string) string { return EndpointChannels + cID + "/typing" }
 	EndpointChannelMessages                     = func(cID string) string { return EndpointChannels + cID + "/messages" }
@@ -261,6 +264,9 @@ var (
 
 	EndpointEmoji         = func(eID string) string { return EndpointCDN + "emojis/" + eID + ".png" }
 	EndpointEmojiAnimated = func(eID string) string { return EndpointCDN + "emojis/" + eID + ".gif" }
+
+	EndpointSoundboardDefaultSounds = EndpointAPI + "soundboard-default-sounds"
+	EndpointSoundboardSound         = func(sID string) string { return EndpointCDN + "soundboard-sounds/" + sID }
 
 	EndpointApplications                      = EndpointAPI + "applications"
 	EndpointApplication                       = func(aID string) string { return EndpointApplications + "/" + aID }

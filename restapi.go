@@ -1743,6 +1743,75 @@ func (s *Session) GuildStickerDelete(guildID, stickerID string, options ...Reque
 	return
 }
 
+func (s *Session) ChannelSoundboardSoundSend(channelID, soundID, sourceGuildID string, options ...RequestOption) (err error) {
+	data := struct {
+		SoundID       string `json:"sound_id"`
+		SourceGuildID string `json:"source_guild_id,omitempty"`
+	}{SoundID: soundID, SourceGuildID: sourceGuildID}
+
+	_, err = s.RequestWithBucketID("POST", EndpointChannelSendSoundboardSound(channelID), data, EndpointChannelSendSoundboardSound(channelID), options...)
+	return
+}
+
+func (s *Session) SoundboardDefaultSounds(options ...RequestOption) (sounds []*SoundboardSound, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointSoundboardDefaultSounds, nil, EndpointSoundboardDefaultSounds, options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &sounds)
+	return
+}
+
+func (s *Session) GuildSoundboardSounds(guildID string, options ...RequestOption) (sounds []*SoundboardSound, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointGuildSoundboardSounds(guildID), nil, EndpointGuildSoundboardSounds(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	var result struct {
+		Items []*SoundboardSound `json:"items"`
+	}
+	err = unmarshal(body, &result)
+	sounds = result.Items
+	return
+}
+
+func (s *Session) GuildSoundboardSound(guildID, soundID string, options ...RequestOption) (st *SoundboardSound, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointGuildSoundboardSound(guildID, soundID), nil, EndpointGuildSoundboardSounds(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildSoundboardSoundCreate(guildID string, data *GuildSoundboardSoundParams, options ...RequestOption) (st *SoundboardSound, err error) {
+	body, err := s.RequestWithBucketID("POST", EndpointGuildSoundboardSounds(guildID), data, EndpointGuildSoundboardSounds(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildSoundboardSoundEdit(guildID, soundID string, data *GuildSoundboardSoundParams, options ...RequestOption) (st *SoundboardSound, err error) {
+	body, err := s.RequestWithBucketID("PATCH", EndpointGuildSoundboardSound(guildID, soundID), data, EndpointGuildSoundboardSounds(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildSoundboardSoundDelete(guildID, soundID string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("DELETE", EndpointGuildSoundboardSound(guildID, soundID), nil, EndpointGuildSoundboardSounds(guildID), options...)
+	return
+}
+
 // GuildTemplate returns a GuildTemplate for the given code
 // templateCode: The Code of a GuildTemplate
 func (s *Session) GuildTemplate(templateCode string, options ...RequestOption) (st *GuildTemplate, err error) {

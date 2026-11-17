@@ -615,6 +615,19 @@ func (s *Session) GatewayWriteStruct(data interface{}) (err error) {
 	return err
 }
 
+type requestSoundboardSoundsData struct {
+	GuildIDs []string `json:"guild_ids"`
+}
+
+type requestSoundboardSoundsOp struct {
+	Op   int                         `json:"op"`
+	Data requestSoundboardSoundsData `json:"d"`
+}
+
+func (s *Session) RequestSoundboardSounds(guildIDs []string) error {
+	return s.GatewayWriteStruct(requestSoundboardSoundsOp{31, requestSoundboardSoundsData{GuildIDs: guildIDs}})
+}
+
 func (s *Session) requestGuildMembers(guildIDs []string, data requestGuildMembersData) (err error) {
 	s.log(LogInformational, "called")
 
