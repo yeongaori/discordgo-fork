@@ -628,6 +628,27 @@ func (s *Session) RequestSoundboardSounds(guildIDs []string) error {
 	return s.GatewayWriteStruct(requestSoundboardSoundsOp{31, requestSoundboardSoundsData{GuildIDs: guildIDs}})
 }
 
+type ChannelInfoField string
+
+const (
+	ChannelInfoFieldStatus         ChannelInfoField = "status"
+	ChannelInfoFieldVoiceStartTime ChannelInfoField = "voice_start_time"
+)
+
+type requestChannelInfoData struct {
+	GuildID string             `json:"guild_id"`
+	Fields  []ChannelInfoField `json:"fields"`
+}
+
+type requestChannelInfoOp struct {
+	Op   int                    `json:"op"`
+	Data requestChannelInfoData `json:"d"`
+}
+
+func (s *Session) RequestChannelInfo(guildID string, fields []ChannelInfoField) error {
+	return s.GatewayWriteStruct(requestChannelInfoOp{43, requestChannelInfoData{GuildID: guildID, Fields: fields}})
+}
+
 func (s *Session) requestGuildMembers(guildIDs []string, data requestGuildMembersData) (err error) {
 	s.log(LogInformational, "called")
 
@@ -989,6 +1010,19 @@ func (s *Session) discardResumeState() {
 	atomic.StoreInt64(s.sequence, 0)
 }
 
+func isFatalCloseCode(err error) bool {
+	var closeErr *websocket.CloseError
+	if !errors.As(err, &closeErr) {
+		return false
+	}
+
+	switch closeErr.Code {
+	case 4004, 4010, 4011, 4012, 4013, 4014:
+		return true
+	}
+	return false
+}
+
 func (s *Session) reconnect() {
 
 	s.log(LogInformational, "called")
@@ -1023,6 +1057,11 @@ func (s *Session) reconnect() {
 
 			if errors.Is(err, errSessionClosed) || s.closeRequested.Load() {
 				s.log(LogInformational, "session closed, no longer reconnecting")
+				return
+			}
+
+			if isFatalCloseCode(err) {
+				s.log(LogError, "gateway closed with a fatal code, no longer reconnecting, %s", err)
 				return
 			}
 

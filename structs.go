@@ -1940,6 +1940,24 @@ type VoiceState struct {
 	RequestToSpeakTimestamp *time.Time `json:"request_to_speak_timestamp"`
 }
 
+type VoiceChannelEffectSendAnimationType int
+
+const (
+	VoiceChannelEffectSendAnimationTypePremium VoiceChannelEffectSendAnimationType = 0
+	VoiceChannelEffectSendAnimationTypeBasic   VoiceChannelEffectSendAnimationType = 1
+)
+
+type ChannelInfoChannel struct {
+	ID             string `json:"id"`
+	Status         string `json:"status,omitempty"`
+	VoiceStartTime int64  `json:"voice_start_time,omitempty"`
+}
+
+type RateLimitedMeta struct {
+	GuildID string `json:"guild_id"`
+	Nonce   string `json:"nonce,omitempty"`
+}
+
 // A Presence stores the online, offline, or idle and game status of Guild members.
 type Presence struct {
 	User         *User        `json:"user"`
@@ -3585,6 +3603,7 @@ const (
 	IntentGuildMembers                Intent = 1 << 1
 	IntentGuildModeration             Intent = 1 << 2
 	IntentGuildEmojis                 Intent = 1 << 3
+	IntentGuildExpressions            Intent = 1 << 3
 	IntentGuildIntegrations           Intent = 1 << 4
 	IntentGuildWebhooks               Intent = 1 << 5
 	IntentGuildInvites                Intent = 1 << 6

@@ -390,6 +390,55 @@ type VoiceStateUpdate struct {
 	BeforeUpdate *VoiceState `json:"-"`
 }
 
+type VoiceChannelEffectSend struct {
+	ChannelID     string                               `json:"channel_id"`
+	GuildID       string                               `json:"guild_id"`
+	UserID        string                               `json:"user_id"`
+	Emoji         *Emoji                               `json:"emoji,omitempty"`
+	AnimationType *VoiceChannelEffectSendAnimationType `json:"animation_type,omitempty"`
+	AnimationID   int                                  `json:"animation_id,omitempty"`
+	SoundID       string                               `json:"sound_id,omitempty"`
+	SoundVolume   float64                              `json:"sound_volume,omitempty"`
+}
+
+func (e *VoiceChannelEffectSend) UnmarshalJSON(b []byte) error {
+	type voiceChannelEffectSend VoiceChannelEffectSend
+	var data struct {
+		voiceChannelEffectSend
+		SoundID json.Number `json:"sound_id"`
+	}
+	if err := json.Unmarshal(b, &data); err != nil {
+		return err
+	}
+
+	*e = VoiceChannelEffectSend(data.voiceChannelEffectSend)
+	e.SoundID = data.SoundID.String()
+	return nil
+}
+
+type VoiceChannelStatusUpdate struct {
+	ID      string `json:"id"`
+	GuildID string `json:"guild_id"`
+	Status  string `json:"status"`
+}
+
+type VoiceChannelStartTimeUpdate struct {
+	ID             string `json:"id"`
+	GuildID        string `json:"guild_id"`
+	VoiceStartTime int64  `json:"voice_start_time"`
+}
+
+type ChannelInfo struct {
+	GuildID  string                `json:"guild_id"`
+	Channels []*ChannelInfoChannel `json:"channels"`
+}
+
+type RateLimited struct {
+	Opcode     int              `json:"opcode"`
+	RetryAfter float64          `json:"retry_after"`
+	Meta       *RateLimitedMeta `json:"meta,omitempty"`
+}
+
 // MessageDeleteBulk is the data for a MessageDeleteBulk event
 type MessageDeleteBulk struct {
 	Messages  []string `json:"ids"`

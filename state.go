@@ -38,17 +38,19 @@ type State struct {
 	Ready
 
 	// MaxMessageCount represents how many messages per channel the state will store.
-	MaxMessageCount       int
-	TrackChannels         bool
-	TrackThreads          bool
-	TrackEmojis           bool
-	TrackStickers         bool
-	TrackSoundboardSounds bool
-	TrackMembers          bool
-	TrackThreadMembers    bool
-	TrackRoles            bool
-	TrackVoice            bool
-	TrackPresences        bool
+	MaxMessageCount           int
+	TrackChannels             bool
+	TrackThreads              bool
+	TrackEmojis               bool
+	TrackStickers             bool
+	TrackSoundboardSounds     bool
+	TrackStageInstances       bool
+	TrackGuildScheduledEvents bool
+	TrackMembers              bool
+	TrackThreadMembers        bool
+	TrackRoles                bool
+	TrackVoice                bool
+	TrackPresences            bool
 
 	guildMap   map[string]*Guild
 	channelMap map[string]*Channel
@@ -62,19 +64,21 @@ func NewState() *State {
 			PrivateChannels: []*Channel{},
 			Guilds:          []*Guild{},
 		},
-		TrackChannels:         true,
-		TrackThreads:          true,
-		TrackEmojis:           true,
-		TrackStickers:         true,
-		TrackSoundboardSounds: true,
-		TrackMembers:          true,
-		TrackThreadMembers:    true,
-		TrackRoles:            true,
-		TrackVoice:            true,
-		TrackPresences:        true,
-		guildMap:              make(map[string]*Guild),
-		channelMap:            make(map[string]*Channel),
-		memberMap:             make(map[string]map[string]*Member),
+		TrackChannels:             true,
+		TrackThreads:              true,
+		TrackEmojis:               true,
+		TrackStickers:             true,
+		TrackSoundboardSounds:     true,
+		TrackStageInstances:       true,
+		TrackGuildScheduledEvents: true,
+		TrackMembers:              true,
+		TrackThreadMembers:        true,
+		TrackRoles:                true,
+		TrackVoice:                true,
+		TrackPresences:            true,
+		guildMap:                  make(map[string]*Guild),
+		channelMap:                make(map[string]*Channel),
+		memberMap:                 make(map[string]map[string]*Member),
 	}
 }
 
@@ -149,6 +153,9 @@ func (s *State) GuildAdd(guild *Guild) error {
 		}
 		if guild.SoundboardSounds == nil {
 			guild.SoundboardSounds = g.SoundboardSounds
+		}
+		if guild.GuildScheduledEvents == nil {
+			guild.GuildScheduledEvents = g.GuildScheduledEvents
 		}
 		*g = *guild
 		return nil
@@ -758,6 +765,144 @@ func (s *State) EmojisAdd(guildID string, emojis []*Emoji) error {
 	return nil
 }
 
+func (s *State) StageInstance(guildID, stageInstanceID string) (*StageInstance, error) {
+	if s == nil {
+		return nil, ErrNilState
+	}
+
+	guild, err := s.Guild(guildID)
+	if err != nil {
+		return nil, err
+	}
+
+	s.RLock()
+	defer s.RUnlock()
+
+	for _, instance := range guild.StageInstances {
+		if instance.ID == stageInstanceID {
+			return instance, nil
+		}
+	}
+
+	return nil, ErrStateNotFound
+}
+
+func (s *State) StageInstanceAdd(instance *StageInstance) error {
+	if s == nil {
+		return ErrNilState
+	}
+
+	guild, err := s.Guild(instance.GuildID)
+	if err != nil {
+		return err
+	}
+
+	s.Lock()
+	defer s.Unlock()
+
+	for i := range guild.StageInstances {
+		if guild.StageInstances[i].ID == instance.ID {
+			guild.StageInstances[i] = instance
+			return nil
+		}
+	}
+
+	guild.StageInstances = append(guild.StageInstances, instance)
+	return nil
+}
+
+func (s *State) StageInstanceRemove(instance *StageInstance) error {
+	if s == nil {
+		return ErrNilState
+	}
+
+	guild, err := s.Guild(instance.GuildID)
+	if err != nil {
+		return err
+	}
+
+	s.Lock()
+	defer s.Unlock()
+
+	for i := range guild.StageInstances {
+		if guild.StageInstances[i].ID == instance.ID {
+			guild.StageInstances = append(guild.StageInstances[:i], guild.StageInstances[i+1:]...)
+			return nil
+		}
+	}
+
+	return ErrStateNotFound
+}
+
+func (s *State) GuildScheduledEvent(guildID, eventID string) (*GuildScheduledEvent, error) {
+	if s == nil {
+		return nil, ErrNilState
+	}
+
+	guild, err := s.Guild(guildID)
+	if err != nil {
+		return nil, err
+	}
+
+	s.RLock()
+	defer s.RUnlock()
+
+	for _, event := range guild.GuildScheduledEvents {
+		if event.ID == eventID {
+			return event, nil
+		}
+	}
+
+	return nil, ErrStateNotFound
+}
+
+func (s *State) GuildScheduledEventAdd(event *GuildScheduledEvent) error {
+	if s == nil {
+		return ErrNilState
+	}
+
+	guild, err := s.Guild(event.GuildID)
+	if err != nil {
+		return err
+	}
+
+	s.Lock()
+	defer s.Unlock()
+
+	for i := range guild.GuildScheduledEvents {
+		if guild.GuildScheduledEvents[i].ID == event.ID {
+			guild.GuildScheduledEvents[i] = event
+			return nil
+		}
+	}
+
+	guild.GuildScheduledEvents = append(guild.GuildScheduledEvents, event)
+	return nil
+}
+
+func (s *State) GuildScheduledEventRemove(event *GuildScheduledEvent) error {
+	if s == nil {
+		return ErrNilState
+	}
+
+	guild, err := s.Guild(event.GuildID)
+	if err != nil {
+		return err
+	}
+
+	s.Lock()
+	defer s.Unlock()
+
+	for i := range guild.GuildScheduledEvents {
+		if guild.GuildScheduledEvents[i].ID == event.ID {
+			guild.GuildScheduledEvents = append(guild.GuildScheduledEvents[:i], guild.GuildScheduledEvents[i+1:]...)
+			return nil
+		}
+	}
+
+	return ErrStateNotFound
+}
+
 func (s *State) SoundboardSound(guildID, soundID string) (*SoundboardSound, error) {
 	if s == nil {
 		return nil, ErrNilState
@@ -1315,6 +1460,36 @@ func (s *State) OnInterface(se *Session, i interface{}) (err error) {
 			}
 
 			err = s.MemberAdd(m)
+		}
+	case *UserUpdate:
+		if s.User != nil && t.User != nil && s.User.ID == t.ID {
+			s.Lock()
+			*s.User = *t.User
+			s.Unlock()
+		}
+	case *StageInstanceCreate:
+		if s.TrackStageInstances {
+			err = s.StageInstanceAdd(t.StageInstance)
+		}
+	case *StageInstanceUpdate:
+		if s.TrackStageInstances {
+			err = s.StageInstanceAdd(t.StageInstance)
+		}
+	case *StageInstanceDelete:
+		if s.TrackStageInstances {
+			err = s.StageInstanceRemove(t.StageInstance)
+		}
+	case *GuildScheduledEventCreate:
+		if s.TrackGuildScheduledEvents {
+			err = s.GuildScheduledEventAdd(t.GuildScheduledEvent)
+		}
+	case *GuildScheduledEventUpdate:
+		if s.TrackGuildScheduledEvents {
+			err = s.GuildScheduledEventAdd(t.GuildScheduledEvent)
+		}
+	case *GuildScheduledEventDelete:
+		if s.TrackGuildScheduledEvents {
+			err = s.GuildScheduledEventRemove(t.GuildScheduledEvent)
 		}
 
 	}
