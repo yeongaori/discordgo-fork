@@ -1044,6 +1044,186 @@ type Guild struct {
 	SoundboardSounds          []*SoundboardSound     `json:"soundboard_sounds,omitempty"`
 }
 
+type Lobby struct {
+	ID            string            `json:"id"`
+	ApplicationID string            `json:"application_id"`
+	Metadata      map[string]string `json:"metadata,omitempty"`
+	Members       []*LobbyMember    `json:"members"`
+	LinkedChannel *Channel          `json:"linked_channel,omitempty"`
+}
+
+type LobbyMember struct {
+	ID             string            `json:"id"`
+	Metadata       map[string]string `json:"metadata,omitempty"`
+	Flags          LobbyMemberFlags  `json:"flags,omitempty"`
+	AdditionalName string            `json:"additional_name,omitempty"`
+}
+
+type LobbyMemberFlags int
+
+const (
+	LobbyMemberFlagCanLinkLobby LobbyMemberFlags = 1 << 0
+)
+
+type LobbyParams struct {
+	Metadata           *map[string]string   `json:"metadata,omitempty"`
+	Members            []*LobbyMemberParams `json:"members,omitempty"`
+	IdleTimeoutSeconds int                  `json:"idle_timeout_seconds,omitempty"`
+}
+
+type LobbyMemberParams struct {
+	ID             string             `json:"id,omitempty"`
+	Metadata       *map[string]string `json:"metadata,omitempty"`
+	Flags          *LobbyMemberFlags  `json:"flags,omitempty"`
+	AdditionalName *string            `json:"additional_name,omitempty"`
+	RemoveMember   bool               `json:"remove_member,omitempty"`
+}
+
+func (p LobbyMemberParams) MarshalJSON() ([]byte, error) {
+	type lobbyMemberParams LobbyMemberParams
+	var additionalName json.RawMessage
+	if p.AdditionalName != nil {
+		if *p.AdditionalName == "" {
+			additionalName = json.RawMessage("null")
+		} else {
+			encoded, err := Marshal(*p.AdditionalName)
+			if err != nil {
+				return nil, err
+			}
+			additionalName = encoded
+		}
+	}
+
+	return Marshal(struct {
+		lobbyMemberParams
+		AdditionalName json.RawMessage `json:"additional_name,omitempty"`
+	}{lobbyMemberParams: lobbyMemberParams(p), AdditionalName: additionalName})
+}
+
+type LobbyJoinParams struct {
+	Secret             string             `json:"secret"`
+	IdleTimeoutSeconds int                `json:"idle_timeout_seconds,omitempty"`
+	LobbyMetadata      *map[string]string `json:"lobby_metadata,omitempty"`
+	MemberMetadata     *map[string]string `json:"member_metadata,omitempty"`
+}
+
+type LobbyMessage struct {
+	ID                 string              `json:"id"`
+	Type               MessageType         `json:"type"`
+	Content            string              `json:"content"`
+	LobbyID            string              `json:"lobby_id"`
+	ChannelID          string              `json:"channel_id"`
+	Author             *User               `json:"author"`
+	LobbyMember        *LobbyMessageMember `json:"lobby_member,omitempty"`
+	Metadata           map[string]string   `json:"metadata,omitempty"`
+	ModerationMetadata map[string]string   `json:"moderation_metadata,omitempty"`
+	Flags              MessageFlags        `json:"flags"`
+	ApplicationID      string              `json:"application_id"`
+}
+
+type LobbyMessageMember struct {
+	AdditionalName string `json:"additional_name"`
+}
+
+type LobbyMessageSend struct {
+	Content  string            `json:"content"`
+	Metadata map[string]string `json:"metadata,omitempty"`
+	Flags    MessageFlags      `json:"flags,omitempty"`
+}
+
+type LobbyInvite struct {
+	Code string `json:"code"`
+}
+
+type ApplicationIdentity struct {
+	ProviderType         string `json:"provider_type"`
+	ProviderID           string `json:"provider_id,omitempty"`
+	ProviderIssuedUserID string `json:"provider_issued_user_id"`
+	UserID               string `json:"user_id,omitempty"`
+}
+
+type ApplicationIdentityProfile struct {
+	Username string                          `json:"username"`
+	Metadata map[string]interface{}          `json:"metadata"`
+	Data     *ApplicationIdentityProfileData `json:"data"`
+}
+
+type ApplicationIdentityProfileData struct {
+	Primary *ApplicationIdentityProfilePrimaryData    `json:"primary,omitempty"`
+	Dynamic []*ApplicationIdentityProfileDynamicField `json:"dynamic,omitempty"`
+}
+
+type ApplicationIdentityProfilePrimaryData struct {
+	Season                       string                           `json:"season,omitempty"`
+	RankName                     string                           `json:"rank_name,omitempty"`
+	RankImage                    *ApplicationIdentityProfileMedia `json:"rank_image,omitempty"`
+	HighestRank                  string                           `json:"highest_rank,omitempty"`
+	HighestRankImage             *ApplicationIdentityProfileMedia `json:"highest_rank_image,omitempty"`
+	FeaturedPlayedCharacter      string                           `json:"featured_played_character,omitempty"`
+	FeaturedPlayedCharacterImage *ApplicationIdentityProfileMedia `json:"featured_played_character_image,omitempty"`
+	PlaytimeHours                *float64                         `json:"playtime_hours,omitempty"`
+	TotalWins                    *int                             `json:"total_wins,omitempty"`
+	CurrentPeriodWins            *int                             `json:"current_period_wins,omitempty"`
+	TotalGames                   *int                             `json:"total_games,omitempty"`
+	CurrentPeriodGames           *int                             `json:"current_period_games,omitempty"`
+	TotalKills                   *int                             `json:"total_kills,omitempty"`
+	CurrentPeriodKills           *int                             `json:"current_period_kills,omitempty"`
+	TotalAssists                 *int                             `json:"total_assists,omitempty"`
+	CurrentPeriodAssists         *int                             `json:"current_period_assists,omitempty"`
+	TotalDeaths                  *int                             `json:"total_deaths,omitempty"`
+	CurrentPeriodDeaths          *int                             `json:"current_period_deaths,omitempty"`
+}
+
+type ApplicationIdentityProfileDynamicField struct {
+	Type  ApplicationIdentityProfileDynamicFieldType `json:"type"`
+	Name  string                                     `json:"name"`
+	Value interface{}                                `json:"value"`
+}
+
+func (f *ApplicationIdentityProfileDynamicField) UnmarshalJSON(b []byte) error {
+	var data struct {
+		Type  ApplicationIdentityProfileDynamicFieldType `json:"type"`
+		Name  string                                     `json:"name"`
+		Value json.RawMessage                            `json:"value"`
+	}
+	if err := json.Unmarshal(b, &data); err != nil {
+		return err
+	}
+
+	f.Type = data.Type
+	f.Name = data.Name
+	f.Value = nil
+	if len(data.Value) == 0 {
+		return nil
+	}
+	if data.Type == ApplicationIdentityProfileDynamicFieldTypeMedia {
+		var media *ApplicationIdentityProfileMedia
+		if err := json.Unmarshal(data.Value, &media); err != nil {
+			return err
+		}
+		f.Value = media
+		return nil
+	}
+	return json.Unmarshal(data.Value, &f.Value)
+}
+
+type ApplicationIdentityProfileDynamicFieldType int
+
+const (
+	ApplicationIdentityProfileDynamicFieldTypeString ApplicationIdentityProfileDynamicFieldType = 1
+	ApplicationIdentityProfileDynamicFieldTypeNumber ApplicationIdentityProfileDynamicFieldType = 2
+	ApplicationIdentityProfileDynamicFieldTypeMedia  ApplicationIdentityProfileDynamicFieldType = 3
+)
+
+type ApplicationIdentityProfileMedia struct {
+	URL string `json:"url"`
+}
+
+type ApplicationIdentityProfileParams struct {
+	Username string                          `json:"username,omitempty"`
+	Data     *ApplicationIdentityProfileData `json:"data,omitempty"`
+}
+
 type SoundboardSound struct {
 	Name      string  `json:"name"`
 	SoundID   string  `json:"sound_id"`

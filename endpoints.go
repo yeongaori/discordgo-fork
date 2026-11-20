@@ -11,7 +11,10 @@
 
 package discordgo
 
-import "strconv"
+import (
+	"net/url"
+	"strconv"
+)
 
 // APIVersion is the Discord API version used for the REST and Websocket API.
 var APIVersion = "10"
@@ -275,6 +278,29 @@ var (
 
 	EndpointApplicationEmojis = func(aID string) string { return EndpointApplication(aID) + "/emojis" }
 	EndpointApplicationEmoji  = func(aID, eID string) string { return EndpointApplication(aID) + "/emojis/" + eID }
+
+	EndpointApplicationUserIdentityProfile = func(aID, uID, pID string) string {
+		return EndpointApplication(aID) + "/users/" + uID + "/identities/" + url.PathEscape(pID) + "/profile"
+	}
+	EndpointUserApplicationIdentities = func(uID, aID string) string {
+		return EndpointUser(uID) + "/application-identities/" + aID
+	}
+	EndpointApplicationIdentities = func(aID, providerType, pID string) string {
+		return EndpointApplication(aID) + "/application-identities/" + url.PathEscape(providerType) + "/" + url.PathEscape(pID)
+	}
+	EndpointUserApplicationIdentityDelete = func(uID, aID, providerType, pID string) string {
+		return EndpointUserApplicationIdentities(uID, aID) + "/" + url.PathEscape(providerType) + "/" + url.PathEscape(pID) + "/delete"
+	}
+
+	EndpointLobbies                        = EndpointAPI + "lobbies"
+	EndpointLobby                          = func(lID string) string { return EndpointLobbies + "/" + lID }
+	EndpointLobbyMembers                   = func(lID string) string { return EndpointLobby(lID) + "/members" }
+	EndpointLobbyMember                    = func(lID, uID string) string { return EndpointLobbyMembers(lID) + "/" + uID }
+	EndpointLobbyMembersBulk               = func(lID string) string { return EndpointLobbyMembers(lID) + "/bulk" }
+	EndpointLobbyMemberInvites             = func(lID, uID string) string { return EndpointLobbyMember(lID, uID) + "/invites" }
+	EndpointLobbyChannelLinking            = func(lID string) string { return EndpointLobby(lID) + "/channel-linking" }
+	EndpointLobbyMessages                  = func(lID string) string { return EndpointLobby(lID) + "/messages" }
+	EndpointLobbyMessageModerationMetadata = func(lID, mID string) string { return EndpointLobbyMessages(lID) + "/" + mID + "/moderation-metadata" }
 
 	EndpointOAuth2                  = EndpointAPI + "oauth2/"
 	EndpointOAuth2Applications      = EndpointOAuth2 + "applications"

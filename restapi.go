@@ -1804,6 +1804,184 @@ func (s *Session) GuildSoundboardSoundDelete(guildID, soundID string, options ..
 	return
 }
 
+func (s *Session) requestLobby(method, endpoint string, data interface{}, bucketID string, options []RequestOption) (st *Lobby, err error) {
+	body, err := s.RequestWithBucketID(method, endpoint, data, bucketID, options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) LobbyCreate(data *LobbyParams, options ...RequestOption) (*Lobby, error) {
+	return s.requestLobby("POST", EndpointLobbies, data, EndpointLobbies, options)
+}
+
+func (s *Session) LobbyCreateOrJoin(data *LobbyJoinParams, options ...RequestOption) (*Lobby, error) {
+	return s.requestLobby("PUT", EndpointLobbies, data, EndpointLobbies, options)
+}
+
+func (s *Session) Lobby(lobbyID string, options ...RequestOption) (*Lobby, error) {
+	return s.requestLobby("GET", EndpointLobby(lobbyID), nil, EndpointLobby(""), options)
+}
+
+func (s *Session) LobbyEdit(lobbyID string, data *LobbyParams, options ...RequestOption) (*Lobby, error) {
+	return s.requestLobby("PATCH", EndpointLobby(lobbyID), data, EndpointLobby(""), options)
+}
+
+func (s *Session) LobbyDelete(lobbyID string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("DELETE", EndpointLobby(lobbyID), nil, EndpointLobby(""), options...)
+	return
+}
+
+func (s *Session) LobbyMemberAdd(lobbyID, userID string, data *LobbyMemberParams, options ...RequestOption) (st *LobbyMember, err error) {
+	body, err := s.RequestWithBucketID("PUT", EndpointLobbyMember(lobbyID, userID), data, EndpointLobbyMember("", ""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) LobbyMembersBulkUpdate(lobbyID string, members []*LobbyMemberParams, options ...RequestOption) (st []*LobbyMember, err error) {
+	body, err := s.RequestWithBucketID("POST", EndpointLobbyMembersBulk(lobbyID), members, EndpointLobbyMembersBulk(""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) LobbyMemberRemove(lobbyID, userID string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("DELETE", EndpointLobbyMember(lobbyID, userID), nil, EndpointLobbyMember("", ""), options...)
+	return
+}
+
+func (s *Session) LobbyLeave(lobbyID string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("DELETE", EndpointLobbyMember(lobbyID, "@me"), nil, EndpointLobbyMember("", "@me"), options...)
+	return
+}
+
+func (s *Session) LobbyChannelLink(lobbyID, channelID string, options ...RequestOption) (*Lobby, error) {
+	data := struct {
+		ChannelID string `json:"channel_id"`
+	}{ChannelID: channelID}
+
+	return s.requestLobby("PATCH", EndpointLobbyChannelLinking(lobbyID), data, EndpointLobbyChannelLinking(""), options)
+}
+
+func (s *Session) LobbyChannelUnlink(lobbyID string, options ...RequestOption) (*Lobby, error) {
+	return s.requestLobby("PATCH", EndpointLobbyChannelLinking(lobbyID), struct{}{}, EndpointLobbyChannelLinking(""), options)
+}
+
+func (s *Session) LobbyMessageSend(lobbyID string, data *LobbyMessageSend, options ...RequestOption) (st *LobbyMessage, err error) {
+	body, err := s.RequestWithBucketID("POST", EndpointLobbyMessages(lobbyID), data, EndpointLobbyMessages(""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) LobbyMessages(lobbyID string, limit int, options ...RequestOption) (st []*LobbyMessage, err error) {
+	uri := EndpointLobbyMessages(lobbyID)
+	if limit > 0 {
+		uri += "?limit=" + strconv.Itoa(limit)
+	}
+
+	body, err := s.RequestWithBucketID("GET", uri, nil, EndpointLobbyMessages(""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) LobbyMessageModerationMetadataEdit(lobbyID, messageID string, metadata map[string]string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("PUT", EndpointLobbyMessageModerationMetadata(lobbyID, messageID), metadata, EndpointLobbyMessageModerationMetadata("", ""), options...)
+	return
+}
+
+func (s *Session) requestLobbyInvite(endpoint, bucketID string, options []RequestOption) (st *LobbyInvite, err error) {
+	body, err := s.RequestWithBucketID("POST", endpoint, nil, bucketID, options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) LobbyInviteCreate(lobbyID string, options ...RequestOption) (*LobbyInvite, error) {
+	return s.requestLobbyInvite(EndpointLobbyMemberInvites(lobbyID, "@me"), EndpointLobbyMemberInvites("", "@me"), options)
+}
+
+func (s *Session) LobbyMemberInviteCreate(lobbyID, userID string, options ...RequestOption) (*LobbyInvite, error) {
+	return s.requestLobbyInvite(EndpointLobbyMemberInvites(lobbyID, userID), EndpointLobbyMemberInvites("", ""), options)
+}
+
+func (s *Session) ApplicationIdentityProfile(appID, userID, providerIssuedUserID string, options ...RequestOption) (st *ApplicationIdentityProfile, err error) {
+	endpoint := EndpointApplicationUserIdentityProfile(appID, userID, providerIssuedUserID)
+	body, err := s.RequestWithBucketID("GET", endpoint, nil, EndpointApplicationUserIdentityProfile(appID, "", ""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) ApplicationIdentityProfileEdit(appID, userID, providerIssuedUserID string, data *ApplicationIdentityProfileParams, options ...RequestOption) (st *ApplicationIdentityProfile, err error) {
+	endpoint := EndpointApplicationUserIdentityProfile(appID, userID, providerIssuedUserID)
+	body, err := s.RequestWithBucketID("PATCH", endpoint, data, EndpointApplicationUserIdentityProfile(appID, "", ""), options...)
+	if err != nil || len(body) == 0 {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) requestApplicationIdentities(endpoint, bucketID string, options []RequestOption) (identities []*ApplicationIdentity, err error) {
+	body, err := s.RequestWithBucketID("GET", endpoint, nil, bucketID, options...)
+	if err != nil {
+		return
+	}
+
+	var result struct {
+		Identities []*ApplicationIdentity `json:"identities"`
+	}
+	err = unmarshal(body, &result)
+	identities = result.Identities
+	return
+}
+
+func (s *Session) UserApplicationIdentities(userID, appID string, options ...RequestOption) ([]*ApplicationIdentity, error) {
+	return s.requestApplicationIdentities(EndpointUserApplicationIdentities(userID, appID), EndpointUserApplicationIdentities("", appID), options)
+}
+
+func (s *Session) ApplicationIdentities(appID, providerType, providerIssuedUserID, providerID string, options ...RequestOption) ([]*ApplicationIdentity, error) {
+	uri := EndpointApplicationIdentities(appID, providerType, providerIssuedUserID)
+	if providerID != "" {
+		uri += "?provider_id=" + url.QueryEscape(providerID)
+	}
+	return s.requestApplicationIdentities(uri, EndpointApplicationIdentities(appID, "", ""), options)
+}
+
+func (s *Session) UserApplicationIdentityDelete(userID, appID, providerType, providerIssuedUserID, providerID string, options ...RequestOption) (err error) {
+	data := struct {
+		ProviderID string `json:"provider_id,omitempty"`
+	}{ProviderID: providerID}
+
+	_, err = s.RequestWithBucketID("POST", EndpointUserApplicationIdentityDelete(userID, appID, providerType, providerIssuedUserID), data, EndpointUserApplicationIdentityDelete("", appID, "", ""), options...)
+	return
+}
+
 // GuildTemplate returns a GuildTemplate for the given code
 // templateCode: The Code of a GuildTemplate
 func (s *Session) GuildTemplate(templateCode string, options ...RequestOption) (st *GuildTemplate, err error) {
