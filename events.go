@@ -193,6 +193,29 @@ type GuildStickersUpdate struct {
 	Stickers []*Sticker `json:"stickers"`
 }
 
+type GuildSoundboardSoundCreate struct {
+	*SoundboardSound
+}
+
+type GuildSoundboardSoundUpdate struct {
+	*SoundboardSound
+}
+
+type GuildSoundboardSoundDelete struct {
+	SoundID string `json:"sound_id"`
+	GuildID string `json:"guild_id"`
+}
+
+type GuildSoundboardSoundsUpdate struct {
+	SoundboardSounds []*SoundboardSound `json:"soundboard_sounds"`
+	GuildID          string             `json:"guild_id"`
+}
+
+type SoundboardSounds struct {
+	SoundboardSounds []*SoundboardSound `json:"soundboard_sounds"`
+	GuildID          string             `json:"guild_id"`
+}
+
 // A GuildMembersChunk is the data for a GuildMembersChunk event.
 type GuildMembersChunk struct {
 	GuildID    string      `json:"guild_id"`
@@ -209,18 +232,18 @@ type GuildIntegrationsUpdate struct {
 	GuildID string `json:"guild_id"`
 }
 
-// StageInstanceEventCreate is the data for a StageInstanceEventCreate event.
-type StageInstanceEventCreate struct {
+// StageInstanceCreate is the data for a StageInstanceCreate event.
+type StageInstanceCreate struct {
 	*StageInstance
 }
 
-// StageInstanceEventUpdate is the data for a StageInstanceEventUpdate event.
-type StageInstanceEventUpdate struct {
+// StageInstanceUpdate is the data for a StageInstanceUpdate event.
+type StageInstanceUpdate struct {
 	*StageInstance
 }
 
-// StageInstanceEventDelete is the data for a StageInstanceEventDelete event.
-type StageInstanceEventDelete struct {
+// StageInstanceDelete is the data for a StageInstanceDelete event.
+type StageInstanceDelete struct {
 	*StageInstance
 }
 
@@ -321,6 +344,11 @@ type MessageReactionRemoveAll struct {
 	*MessageReaction
 }
 
+// MessageReactionRemoveEmoji is the data for a MessageReactionRemoveEmoji event.
+type MessageReactionRemoveEmoji struct {
+	*MessageReaction
+}
+
 // PresencesReplace is the data for a PresencesReplace event.
 type PresencesReplace []*Presence
 
@@ -360,6 +388,55 @@ type VoiceStateUpdate struct {
 	*VoiceState
 	// BeforeUpdate will be nil if the VoiceState was not previously cached in the state cache.
 	BeforeUpdate *VoiceState `json:"-"`
+}
+
+type VoiceChannelEffectSend struct {
+	ChannelID     string                               `json:"channel_id"`
+	GuildID       string                               `json:"guild_id"`
+	UserID        string                               `json:"user_id"`
+	Emoji         *Emoji                               `json:"emoji,omitempty"`
+	AnimationType *VoiceChannelEffectSendAnimationType `json:"animation_type,omitempty"`
+	AnimationID   int                                  `json:"animation_id,omitempty"`
+	SoundID       string                               `json:"sound_id,omitempty"`
+	SoundVolume   float64                              `json:"sound_volume,omitempty"`
+}
+
+func (e *VoiceChannelEffectSend) UnmarshalJSON(b []byte) error {
+	type voiceChannelEffectSend VoiceChannelEffectSend
+	var data struct {
+		voiceChannelEffectSend
+		SoundID json.Number `json:"sound_id"`
+	}
+	if err := json.Unmarshal(b, &data); err != nil {
+		return err
+	}
+
+	*e = VoiceChannelEffectSend(data.voiceChannelEffectSend)
+	e.SoundID = data.SoundID.String()
+	return nil
+}
+
+type VoiceChannelStatusUpdate struct {
+	ID      string `json:"id"`
+	GuildID string `json:"guild_id"`
+	Status  string `json:"status"`
+}
+
+type VoiceChannelStartTimeUpdate struct {
+	ID             string `json:"id"`
+	GuildID        string `json:"guild_id"`
+	VoiceStartTime int64  `json:"voice_start_time"`
+}
+
+type ChannelInfo struct {
+	GuildID  string                `json:"guild_id"`
+	Channels []*ChannelInfoChannel `json:"channels"`
+}
+
+type RateLimited struct {
+	Opcode     int              `json:"opcode"`
+	RetryAfter float64          `json:"retry_after"`
+	Meta       *RateLimitedMeta `json:"meta,omitempty"`
 }
 
 // MessageDeleteBulk is the data for a MessageDeleteBulk event

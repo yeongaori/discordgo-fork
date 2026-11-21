@@ -13,6 +13,10 @@ type Webhook struct {
 
 	// ApplicationID is the bot/OAuth2 application that created this webhook
 	ApplicationID string `json:"application_id,omitempty"`
+
+	SourceGuild   *Guild   `json:"source_guild,omitempty"`
+	SourceChannel *Channel `json:"source_channel,omitempty"`
+	URL           string   `json:"url,omitempty"`
 }
 
 // WebhookType is the type of Webhook (see WebhookType* consts) in the Webhook struct
@@ -23,6 +27,7 @@ type WebhookType int
 const (
 	WebhookTypeIncoming        WebhookType = 1
 	WebhookTypeChannelFollower WebhookType = 2
+	WebhookTypeApplication     WebhookType = 3
 )
 
 // WebhookParams is a struct for webhook params, used in the WebhookExecute command.
@@ -41,7 +46,10 @@ type WebhookParams struct {
 	Flags MessageFlags `json:"flags,omitempty"`
 	// Name of the thread to create.
 	// NOTE: can only be set if the webhook channel is a forum.
-	ThreadName string `json:"thread_name,omitempty"`
+	ThreadName     string   `json:"thread_name,omitempty"`
+	AppliedTags    []string `json:"applied_tags,omitempty"`
+	Poll           *Poll    `json:"poll,omitempty"`
+	WithComponents bool     `json:"-"`
 }
 
 // WebhookEdit stores data for editing of a webhook message.
@@ -53,4 +61,6 @@ type WebhookEdit struct {
 	Attachments     *[]*MessageAttachment   `json:"attachments,omitempty"`
 	AllowedMentions *MessageAllowedMentions `json:"allowed_mentions,omitempty"`
 	Flags           MessageFlags            `json:"flags,omitempty"`
+	Poll            *Poll                   `json:"poll,omitempty"`
+	WithComponents  bool                    `json:"-"`
 }

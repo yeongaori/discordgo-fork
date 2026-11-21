@@ -26,7 +26,15 @@ const (
 	// UserApplicationCommand adds command to user context menu.
 	UserApplicationCommand ApplicationCommandType = 2
 	// MessageApplicationCommand adds command to message context menu.
-	MessageApplicationCommand ApplicationCommandType = 3
+	MessageApplicationCommand           ApplicationCommandType = 3
+	PrimaryEntryPointApplicationCommand ApplicationCommandType = 4
+)
+
+type EntryPointCommandHandlerType uint8
+
+const (
+	EntryPointCommandHandlerTypeAppHandler            EntryPointCommandHandlerType = 1
+	EntryPointCommandHandlerTypeDiscordLaunchActivity EntryPointCommandHandlerType = 2
 )
 
 // ApplicationCommand represents an application's slash command.
@@ -54,6 +62,8 @@ type ApplicationCommand struct {
 	Description              string                      `json:"description,omitempty"`
 	DescriptionLocalizations *map[Locale]string          `json:"description_localizations,omitempty"`
 	Options                  []*ApplicationCommandOption `json:"options"`
+
+	Handler EntryPointCommandHandlerType `json:"handler,omitempty"`
 }
 
 // ApplicationCommandOptionType indicates the type of a slash command's option.
@@ -127,7 +137,8 @@ type ApplicationCommandOption struct {
 	// Minimum length of string option.
 	MinLength *int `json:"min_length,omitempty"`
 	// Maximum length of string option.
-	MaxLength int `json:"max_length,omitempty"`
+	MaxLength int              `json:"max_length,omitempty"`
+	FileTypes []FileUploadType `json:"file_types,omitempty"`
 }
 
 // ApplicationCommandOptionChoice represents a slash command option choice.
@@ -199,6 +210,8 @@ func (t InteractionType) String() string {
 		return "ApplicationCommand"
 	case InteractionMessageComponent:
 		return "MessageComponent"
+	case InteractionApplicationCommandAutocomplete:
+		return "ApplicationCommandAutocomplete"
 	case InteractionModalSubmit:
 		return "ModalSubmit"
 	}
@@ -223,7 +236,9 @@ type Interaction struct {
 	AppID     string          `json:"application_id"`
 	Type      InteractionType `json:"type"`
 	Data      InteractionData `json:"data"`
+	Guild     *Guild          `json:"guild,omitempty"`
 	GuildID   string          `json:"guild_id"`
+	Channel   *Channel        `json:"channel,omitempty"`
 	ChannelID string          `json:"channel_id"`
 
 	// The message on which interaction was used.
@@ -259,6 +274,8 @@ type Interaction struct {
 	// Any entitlements for the invoking user, representing access to premium SKUs.
 	// NOTE: this field is only filled in monetized apps
 	Entitlements []*Entitlement `json:"entitlements"`
+
+	AttachmentSizeLimit int `json:"attachment_size_limit"`
 }
 
 type interaction Interaction
@@ -342,6 +359,7 @@ type ApplicationCommandInteractionData struct {
 	Name        string                                     `json:"name"`
 	CommandType ApplicationCommandType                     `json:"type"`
 	Resolved    *ApplicationCommandInteractionDataResolved `json:"resolved"`
+	GuildID     string                                     `json:"guild_id,omitempty"`
 
 	// Slash command options
 	Options []*ApplicationCommandInteractionDataOption `json:"options"`
@@ -381,6 +399,7 @@ func (ApplicationCommandInteractionData) Type() InteractionType {
 
 // MessageComponentInteractionData contains the data of message component interaction.
 type MessageComponentInteractionData struct {
+	ID            int                              `json:"id"`
 	CustomID      string                           `json:"custom_id"`
 	ComponentType ComponentType                    `json:"component_type"`
 	Resolved      ComponentInteractionDataResolved `json:"resolved"`
@@ -391,10 +410,11 @@ type MessageComponentInteractionData struct {
 
 // ComponentInteractionDataResolved contains the resolved data of selected option.
 type ComponentInteractionDataResolved struct {
-	Users    map[string]*User    `json:"users"`
-	Members  map[string]*Member  `json:"members"`
-	Roles    map[string]*Role    `json:"roles"`
-	Channels map[string]*Channel `json:"channels"`
+	Users       map[string]*User              `json:"users"`
+	Members     map[string]*Member            `json:"members"`
+	Roles       map[string]*Role              `json:"roles"`
+	Channels    map[string]*Channel           `json:"channels"`
+	Attachments map[string]*MessageAttachment `json:"attachments"`
 }
 
 // Type returns the type of interaction data.
@@ -587,7 +607,34 @@ const (
 	InteractionApplicationCommandAutocompleteResult InteractionResponseType = 8
 	// InteractionResponseModal is for responding to an interaction with a modal window.
 	InteractionResponseModal InteractionResponseType = 9
+	// Deprecated: Discord now rejects this type with HTTP 400. Use a PremiumButton with a SKU ID instead.
+	InteractionResponsePremiumRequired InteractionResponseType = 10
+	InteractionResponseLaunchActivity  InteractionResponseType = 12
 )
+
+type InteractionCallbackResponse struct {
+	Interaction *InteractionCallback         `json:"interaction"`
+	Resource    *InteractionCallbackResource `json:"resource,omitempty"`
+}
+
+type InteractionCallback struct {
+	ID                       string          `json:"id"`
+	Type                     InteractionType `json:"type"`
+	ActivityInstanceID       string          `json:"activity_instance_id,omitempty"`
+	ResponseMessageID        string          `json:"response_message_id,omitempty"`
+	ResponseMessageLoading   bool            `json:"response_message_loading,omitempty"`
+	ResponseMessageEphemeral bool            `json:"response_message_ephemeral,omitempty"`
+}
+
+type InteractionCallbackResource struct {
+	Type             InteractionResponseType              `json:"type"`
+	ActivityInstance *InteractionCallbackActivityInstance `json:"activity_instance,omitempty"`
+	Message          *Message                             `json:"message,omitempty"`
+}
+
+type InteractionCallbackActivityInstance struct {
+	ID string `json:"id"`
+}
 
 // InteractionResponse represents a response for an interaction event.
 type InteractionResponse struct {

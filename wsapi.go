@@ -199,6 +199,12 @@ func (s *Session) open() error {
 	// connection or Op 6 Resume if we are resuming an existing connection.
 	if s.sessionID == "" && sequence == 0 {
 
+		if s.shouldWarnContentIntent() {
+			s.contentIntentWarning.Do(func() {
+				s.log(LogWarning, "message content intent is missing, message events may not work as expected")
+			})
+		}
+
 		// Send Op 2 Identity Packet
 		err = s.identify()
 		if err != nil {
@@ -306,7 +312,7 @@ func (s *Session) listen(wsConn *websocket.Conn, listening <-chan interface{}) {
 				s.log(LogWarning, "error reading from gateway %s websocket, %s", s.gateway, err)
 				// There has been an error reading, close the websocket so that
 				// OnDisconnect event is emitted.
-				err := s.closeGateway(websocket.CloseNormalClosure)
+				err := s.closeGateway(websocket.CloseServiceRestart)
 				if err != nil {
 					s.log(LogWarning, "error closing session connection, %s", err)
 				}
@@ -385,7 +391,7 @@ func (s *Session) heartbeat(wsConn *websocket.Conn, listening <-chan interface{}
 			} else {
 				s.log(LogError, "haven't gotten a heartbeat ACK in %v, triggering a reconnection", time.Now().UTC().Sub(last))
 			}
-			s.closeGateway(websocket.CloseNormalClosure)
+			s.closeGateway(websocket.CloseServiceRestart)
 			s.reconnect()
 			return
 		}
@@ -519,8 +525,7 @@ func (s *Session) UpdateStatusComplex(usd UpdateStatusData) (err error) {
 }
 
 type requestGuildMembersData struct {
-	// TODO: Deprecated. Use string instead of []string
-	GuildIDs  []string  `json:"guild_id"`
+	GuildID   string    `json:"guild_id"`
 	Query     *string   `json:"query,omitempty"`
 	UserIDs   *[]string `json:"user_ids,omitempty"`
 	Limit     int       `json:"limit"`
@@ -566,13 +571,12 @@ func (s *Session) RequestGuildMembersList(guildID string, userIDs []string, limi
 // NOTE: this function is deprecated, please use RequestGuildMembers instead
 func (s *Session) RequestGuildMembersBatch(guildIDs []string, query string, limit int, nonce string, presences bool) (err error) {
 	data := requestGuildMembersData{
-		GuildIDs:  guildIDs,
 		Query:     &query,
 		Limit:     limit,
 		Nonce:     nonce,
 		Presences: presences,
 	}
-	err = s.requestGuildMembers(data)
+	err = s.requestGuildMembers(guildIDs, data)
 	return
 }
 
@@ -587,13 +591,12 @@ func (s *Session) RequestGuildMembersBatch(guildIDs []string, query string, limi
 // NOTE: this function is deprecated, please use RequestGuildMembersList instead
 func (s *Session) RequestGuildMembersBatchList(guildIDs []string, userIDs []string, limit int, nonce string, presences bool) (err error) {
 	data := requestGuildMembersData{
-		GuildIDs:  guildIDs,
 		UserIDs:   &userIDs,
 		Limit:     limit,
 		Nonce:     nonce,
 		Presences: presences,
 	}
-	err = s.requestGuildMembers(data)
+	err = s.requestGuildMembers(guildIDs, data)
 	return
 }
 
@@ -612,7 +615,41 @@ func (s *Session) GatewayWriteStruct(data interface{}) (err error) {
 	return err
 }
 
-func (s *Session) requestGuildMembers(data requestGuildMembersData) (err error) {
+type requestSoundboardSoundsData struct {
+	GuildIDs []string `json:"guild_ids"`
+}
+
+type requestSoundboardSoundsOp struct {
+	Op   int                         `json:"op"`
+	Data requestSoundboardSoundsData `json:"d"`
+}
+
+func (s *Session) RequestSoundboardSounds(guildIDs []string) error {
+	return s.GatewayWriteStruct(requestSoundboardSoundsOp{31, requestSoundboardSoundsData{GuildIDs: guildIDs}})
+}
+
+type ChannelInfoField string
+
+const (
+	ChannelInfoFieldStatus         ChannelInfoField = "status"
+	ChannelInfoFieldVoiceStartTime ChannelInfoField = "voice_start_time"
+)
+
+type requestChannelInfoData struct {
+	GuildID string             `json:"guild_id"`
+	Fields  []ChannelInfoField `json:"fields"`
+}
+
+type requestChannelInfoOp struct {
+	Op   int                    `json:"op"`
+	Data requestChannelInfoData `json:"d"`
+}
+
+func (s *Session) RequestChannelInfo(guildID string, fields []ChannelInfoField) error {
+	return s.GatewayWriteStruct(requestChannelInfoOp{43, requestChannelInfoData{GuildID: guildID, Fields: fields}})
+}
+
+func (s *Session) requestGuildMembers(guildIDs []string, data requestGuildMembersData) (err error) {
 	s.log(LogInformational, "called")
 
 	s.RLock()
@@ -621,9 +658,15 @@ func (s *Session) requestGuildMembers(data requestGuildMembersData) (err error) 
 		return ErrWSNotFound
 	}
 
-	s.wsMutex.Lock()
-	err = s.wsConn.WriteJSON(requestGuildMembersOp{8, data})
-	s.wsMutex.Unlock()
+	for i := range guildIDs {
+		data.GuildID = guildIDs[i]
+		s.wsMutex.Lock()
+		err = s.wsConn.WriteJSON(requestGuildMembersOp{8, data})
+		s.wsMutex.Unlock()
+		if err != nil {
+			return
+		}
+	}
 
 	return
 }
@@ -967,6 +1010,19 @@ func (s *Session) discardResumeState() {
 	atomic.StoreInt64(s.sequence, 0)
 }
 
+func isFatalCloseCode(err error) bool {
+	var closeErr *websocket.CloseError
+	if !errors.As(err, &closeErr) {
+		return false
+	}
+
+	switch closeErr.Code {
+	case 4004, 4010, 4011, 4012, 4013, 4014:
+		return true
+	}
+	return false
+}
+
 func (s *Session) reconnect() {
 
 	s.log(LogInformational, "called")
@@ -1004,6 +1060,11 @@ func (s *Session) reconnect() {
 				return
 			}
 
+			if isFatalCloseCode(err) {
+				s.log(LogError, "gateway closed with a fatal code, no longer reconnecting, %s", err)
+				return
+			}
+
 			s.log(LogError, "error reconnecting to gateway, %s", err)
 
 			failures++
@@ -1033,7 +1094,14 @@ func (s *Session) Close() error {
 func (s *Session) CloseWithCode(closeCode int) (err error) {
 	s.closeRequested.Store(true)
 	s.cancelHandshake()
-	return s.closeGateway(closeCode)
+	err = s.closeGateway(closeCode)
+
+	if closeCode == websocket.CloseNormalClosure || closeCode == websocket.CloseGoingAway {
+		s.Lock()
+		s.discardResumeState()
+		s.Unlock()
+	}
+	return
 }
 
 func (s *Session) closeGateway(closeCode int) (err error) {

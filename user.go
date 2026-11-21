@@ -40,6 +40,22 @@ const (
 	UserPremiumTypeNitroBasic   UserPremiumType = 3
 )
 
+// UserPrimaryGuild represents a user's primary guild information.
+type UserPrimaryGuild struct {
+	// The ID of the user's primary guild.
+	IdentityGuildID string `json:"identity_guild_id"`
+
+	// Whether the user is displaying the primary guild's server tag.
+	IdentityEnabled bool `json:"identity_enabled"`
+
+	// The server tag of the user's primary guild. Limited to 4 characters
+	Tag string `json:"tag"`
+
+	// The server tag badge hash
+	// https://discord.com/developers/docs/reference#image-formatting
+	Badge string `json:"badge"`
+}
+
 // A User stores all data for an individual Discord user.
 type User struct {
 	// The ID of the user.
@@ -100,7 +116,45 @@ type User struct {
 	// The flags on a user's account.
 	// Only available when the request is authorized via a Bearer token.
 	Flags int `json:"flags"`
+
+	// The user's primary guild.
+	PrimaryGuild UserPrimaryGuild `json:"primary_guild"`
+
+	AvatarDecorationData *AvatarDecorationData `json:"avatar_decoration_data,omitempty"`
+	Collectibles         *Collectibles         `json:"collectibles,omitempty"`
 }
+
+type AvatarDecorationData struct {
+	Asset string `json:"asset"`
+	SKUID string `json:"sku_id"`
+}
+
+type Collectibles struct {
+	Nameplate *NameplateData `json:"nameplate,omitempty"`
+}
+
+type NameplateData struct {
+	SKUID   string           `json:"sku_id"`
+	Asset   string           `json:"asset"`
+	Label   string           `json:"label"`
+	Palette NameplatePalette `json:"palette"`
+}
+
+type NameplatePalette string
+
+const (
+	NameplatePaletteBerry     NameplatePalette = "berry"
+	NameplatePaletteBubbleGum NameplatePalette = "bubble_gum"
+	NameplatePaletteClover    NameplatePalette = "clover"
+	NameplatePaletteCobalt    NameplatePalette = "cobalt"
+	NameplatePaletteCrimson   NameplatePalette = "crimson"
+	NameplatePaletteForest    NameplatePalette = "forest"
+	NameplatePaletteLemon     NameplatePalette = "lemon"
+	NameplatePaletteSky       NameplatePalette = "sky"
+	NameplatePaletteTeal      NameplatePalette = "teal"
+	NameplatePaletteViolet    NameplatePalette = "violet"
+	NameplatePaletteWhite     NameplatePalette = "white"
+)
 
 // String returns a unique identifier of the form username#discriminator
 // or just username, if the discriminator is set to "0".

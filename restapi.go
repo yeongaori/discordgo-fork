@@ -12,6 +12,7 @@ package discordgo
 
 import (
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -38,6 +39,7 @@ var (
 	ErrPruneDaysBounds         = errors.New("the number of days should be more than or equal to 1")
 	ErrGuildNoIcon             = errors.New("guild does not have an icon set")
 	ErrGuildNoSplash           = errors.New("guild does not have a splash set")
+	ErrGuildMessagesNotIndexed = errors.New("guild messages are not indexed yet, retry later")
 	ErrUnauthorized            = errors.New("HTTP request was unauthorized. This could be because the provided token was not a bot token. Please add \"Bot \" to the start of your token. https://discord.com/developers/docs/reference#authentication-example-bot-token-authorization-header")
 )
 
@@ -274,6 +276,12 @@ func (s *Session) RequestWithLockedBucket(method, urlStr, contentType string, b 
 	case http.StatusOK:
 	case http.StatusCreated:
 	case http.StatusNoContent:
+	case http.StatusInternalServerError:
+		fallthrough
+	case http.StatusServiceUnavailable:
+		fallthrough
+	case http.StatusGatewayTimeout:
+		fallthrough
 	case http.StatusBadGateway:
 		// Retry sending request if possible
 		if sequence < cfg.MaxRestRetries {
@@ -283,7 +291,7 @@ func (s *Session) RequestWithLockedBucket(method, urlStr, contentType string, b 
 		} else {
 			err = fmt.Errorf("Exceeded Max retries HTTP %s, %s", resp.Status, response)
 		}
-	case 429: // TOO MANY REQUESTS - Rate limiting
+	case http.StatusTooManyRequests:
 		rl := TooManyRequests{}
 		err = Unmarshal(response, &rl)
 		if err != nil {
@@ -420,6 +428,21 @@ func (s *Session) UserChannelCreate(recipientID string, options ...RequestOption
 	return
 }
 
+func (s *Session) UserGroupChannelCreate(accessTokens []string, nicks map[string]string, options ...RequestOption) (st *Channel, err error) {
+	data := struct {
+		AccessTokens []string          `json:"access_tokens"`
+		Nicks        map[string]string `json:"nicks,omitempty"`
+	}{AccessTokens: accessTokens, Nicks: nicks}
+
+	body, err := s.RequestWithBucketID("POST", EndpointUserChannels("@me"), data, EndpointUserChannels(""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
 // UserGuildMember returns a guild member object for the current user in the given Guild.
 // guildID : ID of the guild
 func (s *Session) UserGuildMember(guildID string, options ...RequestOption) (st *Member, err error) {
@@ -437,7 +460,8 @@ func (s *Session) UserGuildMember(guildID string, options ...RequestOption) (st 
 // beforeID    : If provided all guilds returned will be before given ID.
 // afterID     : If provided all guilds returned will be after given ID.
 // withCounts  : Whether to include approximate member and presence counts or not.
-func (s *Session) UserGuilds(limit int, beforeID, afterID string, withCounts bool, options ...RequestOption) (st []*UserGuild, err error) {
+// shard       : The shard to list guilds for, needed by large sharded bots. Nil leaves it out.
+func (s *Session) UserGuilds(limit int, beforeID, afterID string, withCounts bool, shard *int, options ...RequestOption) (st []*UserGuild, err error) {
 
 	v := url.Values{}
 
@@ -452,6 +476,9 @@ func (s *Session) UserGuilds(limit int, beforeID, afterID string, withCounts boo
 	}
 	if withCounts {
 		v.Set("with_counts", "true")
+	}
+	if shard != nil {
+		v.Set("shard", strconv.Itoa(*shard))
 	}
 
 	uri := EndpointUserGuilds("@me")
@@ -624,23 +651,6 @@ func (s *Session) GuildPreview(guildID string, options ...RequestOption) (st *Gu
 	return
 }
 
-// GuildCreate creates a new Guild
-// name      : A name for the Guild (2-100 characters)
-func (s *Session) GuildCreate(name string, options ...RequestOption) (st *Guild, err error) {
-
-	data := struct {
-		Name string `json:"name"`
-	}{name}
-
-	body, err := s.RequestWithBucketID("POST", EndpointGuildCreate, data, EndpointGuildCreate, options...)
-	if err != nil {
-		return
-	}
-
-	err = unmarshal(body, &st)
-	return
-}
-
 // GuildEdit edits a new Guild
 // guildID   : The ID of a Guild
 // g 		 : A GuildParams struct with the values Name, Region and VerificationLevel defined.
@@ -680,14 +690,6 @@ func (s *Session) GuildEdit(guildID string, g *GuildParams, options ...RequestOp
 	}
 
 	err = unmarshal(body, &st)
-	return
-}
-
-// GuildDelete deletes a Guild.
-// guildID   : The ID of a Guild
-func (s *Session) GuildDelete(guildID string, options ...RequestOption) (err error) {
-
-	_, err = s.RequestWithBucketID("DELETE", EndpointGuild(guildID), nil, EndpointGuild(guildID), options...)
 	return
 }
 
@@ -805,6 +807,10 @@ func (s *Session) GuildMembers(guildID string, after string, limit int, options 
 	}
 
 	err = unmarshal(body, &st)
+	// The returned objects don't have the GuildID attribute so we will set it here.
+	for _, member := range st {
+		member.GuildID = guildID
+	}
 	return
 }
 
@@ -930,10 +936,6 @@ func (s *Session) GuildMemberNickname(guildID, userID, nickname string, options 
 	data := struct {
 		Nick string `json:"nick"`
 	}{nickname}
-
-	if userID == "@me" {
-		userID += "/nick"
-	}
 
 	_, err = s.RequestWithBucketID("PATCH", EndpointGuildMember(guildID, userID), data, EndpointGuildMember(guildID, ""), options...)
 	return
@@ -1098,6 +1100,20 @@ func (s *Session) GuildRoles(guildID string, options ...RequestOption) (st []*Ro
 	return // TODO return pointer
 }
 
+// GuildRole returns a specific role for a given guild.
+// guildID   : The ID of a Guild.
+// roleID    : The ID of a Role.
+func (s *Session) GuildRole(guildID, roleID string, options ...RequestOption) (st *Role, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointGuildRole(guildID, roleID), nil, EndpointGuildRole(guildID, ""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+
+	return
+}
+
 // GuildRoleCreate creates a new Guild Role and returns it.
 // guildID : The ID of a Guild.
 // data    : New Role parameters.
@@ -1158,11 +1174,152 @@ func (s *Session) GuildRoleDelete(guildID, roleID string, options ...RequestOpti
 	return
 }
 
+// GuildRoleMemberCounts returns a map of role ID to the number of members that have that role.
+//
+// guildID	: The ID of a Guild.
+//
+// Does not include the @everyone role.
+func (s *Session) GuildRoleMemberCounts(guildID string, options ...RequestOption) (memberCounts map[string]uint64, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointGuildRoleMemberCounts(guildID), nil, EndpointGuildRoleMemberCounts(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &memberCounts)
+	return
+}
+
+func (s *Session) GuildBansBulkCreate(guildID string, userIDs []string, deleteMessageSeconds int, options ...RequestOption) (result *GuildBansBulkCreateResult, err error) {
+	data := struct {
+		UserIDs              []string `json:"user_ids"`
+		DeleteMessageSeconds int      `json:"delete_message_seconds,omitempty"`
+	}{UserIDs: userIDs, DeleteMessageSeconds: deleteMessageSeconds}
+
+	body, err := s.RequestWithBucketID("POST", EndpointGuildBulkBan(guildID), data, EndpointGuildBulkBan(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &result)
+	return
+}
+
+func (s *Session) GuildCurrentMemberEdit(guildID string, data *GuildCurrentMemberParams, options ...RequestOption) (st *Member, err error) {
+	body, err := s.RequestWithBucketID("PATCH", EndpointGuildMember(guildID, "@me"), data, EndpointGuildMember(guildID, ""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	if err == nil && st != nil {
+		st.GuildID = guildID
+	}
+	return
+}
+
+func (s *Session) GuildVanityURL(guildID string, options ...RequestOption) (st *Invite, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointGuildVanityURL(guildID), nil, EndpointGuildVanityURL(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildWelcomeScreen(guildID string, options ...RequestOption) (st *GuildWelcomeScreen, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointGuildWelcomeScreen(guildID), nil, EndpointGuildWelcomeScreen(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildWelcomeScreenEdit(guildID string, data *GuildWelcomeScreenParams, options ...RequestOption) (st *GuildWelcomeScreen, err error) {
+	body, err := s.RequestWithBucketID("PATCH", EndpointGuildWelcomeScreen(guildID), data, EndpointGuildWelcomeScreen(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildWidget(guildID string, options ...RequestOption) (st *GuildWidget, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointGuildWidgetJSON(guildID), nil, EndpointGuildWidgetJSON(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildWidgetImage(guildID string, style GuildWidgetStyle, options ...RequestOption) (img image.Image, err error) {
+	uri := EndpointGuildWidgetImage(guildID)
+	if style != "" {
+		uri += "?style=" + url.QueryEscape(string(style))
+	}
+
+	body, err := s.RequestWithBucketID("GET", uri, nil, EndpointGuildWidgetImage(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	img, _, err = image.Decode(bytes.NewReader(body))
+	return
+}
+
+func (s *Session) GuildIncidentActionsEdit(guildID string, data *GuildIncidentActionsParams, options ...RequestOption) (st *GuildIncidentsData, err error) {
+	body, err := s.RequestWithBucketID("PUT", EndpointGuildIncidentActions(guildID), data, EndpointGuildIncidentActions(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) requestPermissions(endpoint, bucketID string, options []RequestOption) (permissions int64, err error) {
+	body, err := s.RequestWithBucketID("GET", endpoint, nil, bucketID, options...)
+	if err != nil {
+		return
+	}
+
+	var result struct {
+		Permissions int64 `json:"permissions,string"`
+	}
+	err = unmarshal(body, &result)
+	permissions = result.Permissions
+	return
+}
+
+func (s *Session) GuildMemberPermissions(guildID, userID string, options ...RequestOption) (int64, error) {
+	return s.requestPermissions(EndpointGuildMemberPermissions(guildID, userID), EndpointGuildMemberPermissions(guildID, ""), options)
+}
+
+func (s *Session) GuildRolePermissions(guildID, roleID string, options ...RequestOption) (int64, error) {
+	return s.requestPermissions(EndpointGuildRolePermissions(guildID, roleID), EndpointGuildRolePermissions(guildID, ""), options)
+}
+
+func (s *Session) ChannelMemberPermissions(channelID, userID string, isImplicit bool, options ...RequestOption) (int64, error) {
+	uri := EndpointChannelMemberPermissions(channelID, userID) + "?implicit=" + strconv.FormatBool(isImplicit)
+	return s.requestPermissions(uri, EndpointChannelMemberPermissions(channelID, ""), options)
+}
+
+func (s *Session) ChannelRolePermissions(channelID, roleID string, isImplicit bool, options ...RequestOption) (int64, error) {
+	uri := EndpointChannelRolePermissions(channelID, roleID) + "?implicit=" + strconv.FormatBool(isImplicit)
+	return s.requestPermissions(uri, EndpointChannelRolePermissions(channelID, ""), options)
+}
+
 // GuildPruneCount Returns the number of members that would be removed in a prune operation.
 // Requires 'KICK_MEMBER' permission.
 // guildID	: The ID of a Guild.
 // days		: The number of days to count prune for (1 or more).
-func (s *Session) GuildPruneCount(guildID string, days uint32, options ...RequestOption) (count uint32, err error) {
+// includeRoles	: The IDs of roles whose members are also counted.
+func (s *Session) GuildPruneCount(guildID string, days uint32, includeRoles []string, options ...RequestOption) (count uint32, err error) {
 	count = 0
 
 	if days <= 0 {
@@ -1174,7 +1331,13 @@ func (s *Session) GuildPruneCount(guildID string, days uint32, options ...Reques
 		Pruned uint32 `json:"pruned"`
 	}{}
 
-	uri := EndpointGuildPrune(guildID) + "?days=" + strconv.FormatUint(uint64(days), 10)
+	queryParams := url.Values{}
+	queryParams.Set("days", strconv.FormatUint(uint64(days), 10))
+	if len(includeRoles) > 0 {
+		queryParams.Set("include_roles", strings.Join(includeRoles, ","))
+	}
+
+	uri := EndpointGuildPrune(guildID) + "?" + queryParams.Encode()
 	body, err := s.RequestWithBucketID("GET", uri, nil, EndpointGuildPrune(guildID), options...)
 	if err != nil {
 		return
@@ -1193,19 +1356,15 @@ func (s *Session) GuildPruneCount(guildID string, days uint32, options ...Reques
 // GuildPrune Begin as prune operation. Requires the 'KICK_MEMBERS' permission.
 // Returns an object with one 'pruned' key indicating the number of members that were removed in the prune operation.
 // guildID	: The ID of a Guild.
-// days		: The number of days to count prune for (1 or more).
-func (s *Session) GuildPrune(guildID string, days uint32, options ...RequestOption) (count uint32, err error) {
+// data		: The prune days (1 or more), whether to compute the pruned count, and the roles to include.
+func (s *Session) GuildPrune(guildID string, data *GuildPruneParams, options ...RequestOption) (count uint32, err error) {
 
 	count = 0
 
-	if days <= 0 {
+	if data == nil || data.Days <= 0 {
 		err = ErrPruneDaysBounds
 		return
 	}
-
-	data := struct {
-		days uint32
-	}{days}
 
 	p := struct {
 		Pruned uint32 `json:"pruned"`
@@ -1237,40 +1396,6 @@ func (s *Session) GuildIntegrations(guildID string, options ...RequestOption) (s
 
 	err = unmarshal(body, &st)
 
-	return
-}
-
-// GuildIntegrationCreate creates a Guild Integration.
-// guildID          : The ID of a Guild.
-// integrationType  : The Integration type.
-// integrationID    : The ID of an integration.
-func (s *Session) GuildIntegrationCreate(guildID, integrationType, integrationID string, options ...RequestOption) (err error) {
-
-	data := struct {
-		Type string `json:"type"`
-		ID   string `json:"id"`
-	}{integrationType, integrationID}
-
-	_, err = s.RequestWithBucketID("POST", EndpointGuildIntegrations(guildID), data, EndpointGuildIntegrations(guildID), options...)
-	return
-}
-
-// GuildIntegrationEdit edits a Guild Integration.
-// guildID              : The ID of a Guild.
-// integrationType      : The Integration type.
-// integrationID        : The ID of an integration.
-// expireBehavior	      : The behavior when an integration subscription lapses (see the integration object documentation).
-// expireGracePeriod    : Period (in seconds) where the integration will ignore lapsed subscriptions.
-// enableEmoticons	    : Whether emoticons should be synced for this integration (twitch only currently).
-func (s *Session) GuildIntegrationEdit(guildID, integrationID string, expireBehavior, expireGracePeriod int, enableEmoticons bool, options ...RequestOption) (err error) {
-
-	data := struct {
-		ExpireBehavior    int  `json:"expire_behavior"`
-		ExpireGracePeriod int  `json:"expire_grace_period"`
-		EnableEmoticons   bool `json:"enable_emoticons"`
-	}{expireBehavior, expireGracePeriod, enableEmoticons}
-
-	_, err = s.RequestWithBucketID("PATCH", EndpointGuildIntegration(guildID, integrationID), data, EndpointGuildIntegration(guildID, ""), options...)
 	return
 }
 
@@ -1352,9 +1477,10 @@ func (s *Session) GuildEmbedEdit(guildID string, data *GuildEmbed, options ...Re
 // guildID     : The ID of a Guild.
 // userID      : If provided the log will be filtered for the given ID.
 // beforeID    : If provided all log entries returned will be before the given ID.
+// afterID     : If provided all log entries returned will be after the given ID.
 // actionType  : If provided the log will be filtered for the given Action Type.
 // limit       : The number messages that can be returned. (default 50, min 1, max 100)
-func (s *Session) GuildAuditLog(guildID, userID, beforeID string, actionType, limit int, options ...RequestOption) (st *GuildAuditLog, err error) {
+func (s *Session) GuildAuditLog(guildID, userID, beforeID, afterID string, actionType, limit int, options ...RequestOption) (st *GuildAuditLog, err error) {
 
 	uri := EndpointGuildAuditLogs(guildID)
 
@@ -1364,6 +1490,9 @@ func (s *Session) GuildAuditLog(guildID, userID, beforeID string, actionType, li
 	}
 	if beforeID != "" {
 		v.Set("before", beforeID)
+	}
+	if afterID != "" {
+		v.Set("after", afterID)
 	}
 	if actionType > 0 {
 		v.Set("action_type", strconv.Itoa(actionType))
@@ -1517,11 +1646,8 @@ func (s *Session) ApplicationEmojiDelete(appID, emojiID string, options ...Reque
 	return
 }
 
-// GuildTemplate returns a GuildTemplate for the given code
-// templateCode: The Code of a GuildTemplate
-func (s *Session) GuildTemplate(templateCode string, options ...RequestOption) (st *GuildTemplate, err error) {
-
-	body, err := s.RequestWithBucketID("GET", EndpointGuildTemplate(templateCode), nil, EndpointGuildTemplate(templateCode), options...)
+func (s *Session) Sticker(stickerID string, options ...RequestOption) (st *Sticker, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointSticker(stickerID), nil, EndpointSticker(""), options...)
 	if err != nil {
 		return
 	}
@@ -1530,18 +1656,337 @@ func (s *Session) GuildTemplate(templateCode string, options ...RequestOption) (
 	return
 }
 
-// GuildCreateWithTemplate creates a guild based on a GuildTemplate
-// templateCode: The Code of a GuildTemplate
-// name: The name of the guild (2-100) characters
-// icon: base64 encoded 128x128 image for the guild icon
-func (s *Session) GuildCreateWithTemplate(templateCode, name, icon string, options ...RequestOption) (st *Guild, err error) {
+func (s *Session) StickerPacks(options ...RequestOption) (packs []*StickerPack, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointNitroStickersPacks, nil, EndpointNitroStickersPacks, options...)
+	if err != nil {
+		return
+	}
 
+	var result struct {
+		StickerPacks []*StickerPack `json:"sticker_packs"`
+	}
+	err = unmarshal(body, &result)
+	packs = result.StickerPacks
+	return
+}
+
+func (s *Session) StickerPack(packID string, options ...RequestOption) (st *StickerPack, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointStickerPack(packID), nil, EndpointStickerPack(""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildStickers(guildID string, options ...RequestOption) (stickers []*Sticker, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointGuildStickers(guildID), nil, EndpointGuildStickers(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &stickers)
+	return
+}
+
+func (s *Session) GuildSticker(guildID, stickerID string, options ...RequestOption) (st *Sticker, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointGuildSticker(guildID, stickerID), nil, EndpointGuildStickers(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildStickerCreate(guildID string, data *GuildStickerParams, file *File, options ...RequestOption) (st *Sticker, err error) {
+	fields := map[string]string{"name": data.Name, "tags": data.Tags, "description": ""}
+	if data.Description != nil {
+		fields["description"] = *data.Description
+	}
+
+	contentType, requestBody, err := multipartBodyWithFields(fields, "file", file)
+	if err != nil {
+		return
+	}
+
+	body, err := s.RequestRaw("POST", EndpointGuildStickers(guildID), contentType, requestBody, EndpointGuildStickers(guildID), 0, options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildStickerEdit(guildID, stickerID string, data *GuildStickerParams, options ...RequestOption) (st *Sticker, err error) {
+	body, err := s.RequestWithBucketID("PATCH", EndpointGuildSticker(guildID, stickerID), data, EndpointGuildStickers(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildStickerDelete(guildID, stickerID string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("DELETE", EndpointGuildSticker(guildID, stickerID), nil, EndpointGuildStickers(guildID), options...)
+	return
+}
+
+func (s *Session) ChannelSoundboardSoundSend(channelID, soundID, sourceGuildID string, options ...RequestOption) (err error) {
 	data := struct {
-		Name string `json:"name"`
-		Icon string `json:"icon"`
-	}{name, icon}
+		SoundID       string `json:"sound_id"`
+		SourceGuildID string `json:"source_guild_id,omitempty"`
+	}{SoundID: soundID, SourceGuildID: sourceGuildID}
 
-	body, err := s.RequestWithBucketID("POST", EndpointGuildTemplate(templateCode), data, EndpointGuildTemplate(templateCode), options...)
+	_, err = s.RequestWithBucketID("POST", EndpointChannelSendSoundboardSound(channelID), data, EndpointChannelSendSoundboardSound(channelID), options...)
+	return
+}
+
+func (s *Session) SoundboardDefaultSounds(options ...RequestOption) (sounds []*SoundboardSound, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointSoundboardDefaultSounds, nil, EndpointSoundboardDefaultSounds, options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &sounds)
+	return
+}
+
+func (s *Session) GuildSoundboardSounds(guildID string, options ...RequestOption) (sounds []*SoundboardSound, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointGuildSoundboardSounds(guildID), nil, EndpointGuildSoundboardSounds(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	var result struct {
+		Items []*SoundboardSound `json:"items"`
+	}
+	err = unmarshal(body, &result)
+	sounds = result.Items
+	return
+}
+
+func (s *Session) GuildSoundboardSound(guildID, soundID string, options ...RequestOption) (st *SoundboardSound, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointGuildSoundboardSound(guildID, soundID), nil, EndpointGuildSoundboardSounds(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildSoundboardSoundCreate(guildID string, data *GuildSoundboardSoundParams, options ...RequestOption) (st *SoundboardSound, err error) {
+	body, err := s.RequestWithBucketID("POST", EndpointGuildSoundboardSounds(guildID), data, EndpointGuildSoundboardSounds(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildSoundboardSoundEdit(guildID, soundID string, data *GuildSoundboardSoundParams, options ...RequestOption) (st *SoundboardSound, err error) {
+	body, err := s.RequestWithBucketID("PATCH", EndpointGuildSoundboardSound(guildID, soundID), data, EndpointGuildSoundboardSounds(guildID), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) GuildSoundboardSoundDelete(guildID, soundID string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("DELETE", EndpointGuildSoundboardSound(guildID, soundID), nil, EndpointGuildSoundboardSounds(guildID), options...)
+	return
+}
+
+func (s *Session) requestLobby(method, endpoint string, data interface{}, bucketID string, options []RequestOption) (st *Lobby, err error) {
+	body, err := s.RequestWithBucketID(method, endpoint, data, bucketID, options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) LobbyCreate(data *LobbyParams, options ...RequestOption) (*Lobby, error) {
+	return s.requestLobby("POST", EndpointLobbies, data, EndpointLobbies, options)
+}
+
+func (s *Session) LobbyCreateOrJoin(data *LobbyJoinParams, options ...RequestOption) (*Lobby, error) {
+	return s.requestLobby("PUT", EndpointLobbies, data, EndpointLobbies, options)
+}
+
+func (s *Session) Lobby(lobbyID string, options ...RequestOption) (*Lobby, error) {
+	return s.requestLobby("GET", EndpointLobby(lobbyID), nil, EndpointLobby(""), options)
+}
+
+func (s *Session) LobbyEdit(lobbyID string, data *LobbyParams, options ...RequestOption) (*Lobby, error) {
+	return s.requestLobby("PATCH", EndpointLobby(lobbyID), data, EndpointLobby(""), options)
+}
+
+func (s *Session) LobbyDelete(lobbyID string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("DELETE", EndpointLobby(lobbyID), nil, EndpointLobby(""), options...)
+	return
+}
+
+func (s *Session) LobbyMemberAdd(lobbyID, userID string, data *LobbyMemberParams, options ...RequestOption) (st *LobbyMember, err error) {
+	body, err := s.RequestWithBucketID("PUT", EndpointLobbyMember(lobbyID, userID), data, EndpointLobbyMember("", ""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) LobbyMembersBulkUpdate(lobbyID string, members []*LobbyMemberParams, options ...RequestOption) (st []*LobbyMember, err error) {
+	body, err := s.RequestWithBucketID("POST", EndpointLobbyMembersBulk(lobbyID), members, EndpointLobbyMembersBulk(""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) LobbyMemberRemove(lobbyID, userID string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("DELETE", EndpointLobbyMember(lobbyID, userID), nil, EndpointLobbyMember("", ""), options...)
+	return
+}
+
+func (s *Session) LobbyLeave(lobbyID string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("DELETE", EndpointLobbyMember(lobbyID, "@me"), nil, EndpointLobbyMember("", "@me"), options...)
+	return
+}
+
+func (s *Session) LobbyChannelLink(lobbyID, channelID string, options ...RequestOption) (*Lobby, error) {
+	data := struct {
+		ChannelID string `json:"channel_id"`
+	}{ChannelID: channelID}
+
+	return s.requestLobby("PATCH", EndpointLobbyChannelLinking(lobbyID), data, EndpointLobbyChannelLinking(""), options)
+}
+
+func (s *Session) LobbyChannelUnlink(lobbyID string, options ...RequestOption) (*Lobby, error) {
+	return s.requestLobby("PATCH", EndpointLobbyChannelLinking(lobbyID), struct{}{}, EndpointLobbyChannelLinking(""), options)
+}
+
+func (s *Session) LobbyMessageSend(lobbyID string, data *LobbyMessageSend, options ...RequestOption) (st *LobbyMessage, err error) {
+	body, err := s.RequestWithBucketID("POST", EndpointLobbyMessages(lobbyID), data, EndpointLobbyMessages(""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) LobbyMessages(lobbyID string, limit int, options ...RequestOption) (st []*LobbyMessage, err error) {
+	uri := EndpointLobbyMessages(lobbyID)
+	if limit > 0 {
+		uri += "?limit=" + strconv.Itoa(limit)
+	}
+
+	body, err := s.RequestWithBucketID("GET", uri, nil, EndpointLobbyMessages(""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) LobbyMessageModerationMetadataEdit(lobbyID, messageID string, metadata map[string]string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("PUT", EndpointLobbyMessageModerationMetadata(lobbyID, messageID), metadata, EndpointLobbyMessageModerationMetadata("", ""), options...)
+	return
+}
+
+func (s *Session) requestLobbyInvite(endpoint, bucketID string, options []RequestOption) (st *LobbyInvite, err error) {
+	body, err := s.RequestWithBucketID("POST", endpoint, nil, bucketID, options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) LobbyInviteCreate(lobbyID string, options ...RequestOption) (*LobbyInvite, error) {
+	return s.requestLobbyInvite(EndpointLobbyMemberInvites(lobbyID, "@me"), EndpointLobbyMemberInvites("", "@me"), options)
+}
+
+func (s *Session) LobbyMemberInviteCreate(lobbyID, userID string, options ...RequestOption) (*LobbyInvite, error) {
+	return s.requestLobbyInvite(EndpointLobbyMemberInvites(lobbyID, userID), EndpointLobbyMemberInvites("", ""), options)
+}
+
+func (s *Session) ApplicationIdentityProfile(appID, userID, providerIssuedUserID string, options ...RequestOption) (st *ApplicationIdentityProfile, err error) {
+	endpoint := EndpointApplicationUserIdentityProfile(appID, userID, providerIssuedUserID)
+	body, err := s.RequestWithBucketID("GET", endpoint, nil, EndpointApplicationUserIdentityProfile(appID, "", ""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) ApplicationIdentityProfileEdit(appID, userID, providerIssuedUserID string, data *ApplicationIdentityProfileParams, options ...RequestOption) (st *ApplicationIdentityProfile, err error) {
+	endpoint := EndpointApplicationUserIdentityProfile(appID, userID, providerIssuedUserID)
+	body, err := s.RequestWithBucketID("PATCH", endpoint, data, EndpointApplicationUserIdentityProfile(appID, "", ""), options...)
+	if err != nil || len(body) == 0 {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) requestApplicationIdentities(endpoint, bucketID string, options []RequestOption) (identities []*ApplicationIdentity, err error) {
+	body, err := s.RequestWithBucketID("GET", endpoint, nil, bucketID, options...)
+	if err != nil {
+		return
+	}
+
+	var result struct {
+		Identities []*ApplicationIdentity `json:"identities"`
+	}
+	err = unmarshal(body, &result)
+	identities = result.Identities
+	return
+}
+
+func (s *Session) UserApplicationIdentities(userID, appID string, options ...RequestOption) ([]*ApplicationIdentity, error) {
+	return s.requestApplicationIdentities(EndpointUserApplicationIdentities(userID, appID), EndpointUserApplicationIdentities("", appID), options)
+}
+
+func (s *Session) ApplicationIdentities(appID, providerType, providerIssuedUserID, providerID string, options ...RequestOption) ([]*ApplicationIdentity, error) {
+	uri := EndpointApplicationIdentities(appID, providerType, providerIssuedUserID)
+	if providerID != "" {
+		uri += "?provider_id=" + url.QueryEscape(providerID)
+	}
+	return s.requestApplicationIdentities(uri, EndpointApplicationIdentities(appID, "", ""), options)
+}
+
+func (s *Session) UserApplicationIdentityDelete(userID, appID, providerType, providerIssuedUserID, providerID string, options ...RequestOption) (err error) {
+	data := struct {
+		ProviderID string `json:"provider_id,omitempty"`
+	}{ProviderID: providerID}
+
+	_, err = s.RequestWithBucketID("POST", EndpointUserApplicationIdentityDelete(userID, appID, providerType, providerIssuedUserID), data, EndpointUserApplicationIdentityDelete("", appID, "", ""), options...)
+	return
+}
+
+// GuildTemplate returns a GuildTemplate for the given code
+// templateCode: The Code of a GuildTemplate
+func (s *Session) GuildTemplate(templateCode string, options ...RequestOption) (st *GuildTemplate, err error) {
+
+	body, err := s.RequestWithBucketID("GET", EndpointGuildTemplate(templateCode), nil, EndpointGuildTemplate(templateCode), options...)
 	if err != nil {
 		return
 	}
@@ -1566,7 +2011,7 @@ func (s *Session) GuildTemplates(guildID string, options ...RequestOption) (st [
 // GuildTemplateCreate creates a template for the guild
 // guildID : The ID of the guild
 // data    : Template metadata
-func (s *Session) GuildTemplateCreate(guildID string, data *GuildTemplateParams, options ...RequestOption) (st *GuildTemplate) {
+func (s *Session) GuildTemplateCreate(guildID string, data *GuildTemplateParams, options ...RequestOption) (st *GuildTemplate, err error) {
 	body, err := s.RequestWithBucketID("POST", EndpointGuildTemplates(guildID), data, EndpointGuildTemplates(guildID), options...)
 	if err != nil {
 		return
@@ -1972,15 +2417,31 @@ func (s *Session) ChannelMessageUnpin(channelID, messageID string, options ...Re
 // ChannelMessagesPinned returns an array of Message structures for pinned messages
 // within a given channel
 // channelID : The ID of a Channel.
-func (s *Session) ChannelMessagesPinned(channelID string, options ...RequestOption) (st []*Message, err error) {
+// before : If specified returns only pinned messages before the timestamp
+// limit  : Optional maximum amount of pinned messages to return.
+func (s *Session) ChannelMessagesPinned(channelID string, before *time.Time, limit int, options ...RequestOption) (pinnedMessages *ChannelMessagePinsList, err error) {
+	uri := EndpointChannelMessagesPins(channelID)
 
-	body, err := s.RequestWithBucketID("GET", EndpointChannelMessagesPins(channelID), nil, EndpointChannelMessagesPins(channelID), options...)
+	v := url.Values{}
 
+	if before != nil {
+		v.Set("before", before.Format(time.RFC3339))
+	}
+
+	if limit > 0 {
+		v.Set("limit", strconv.Itoa(limit))
+	}
+
+	if len(v) > 0 {
+		uri += "?" + v.Encode()
+	}
+
+	body, err := s.RequestWithBucketID("GET", uri, nil, uri, options...)
 	if err != nil {
 		return
 	}
 
-	err = unmarshal(body, &st)
+	err = unmarshal(body, &pinnedMessages)
 	return
 }
 
@@ -2017,17 +2478,26 @@ func (s *Session) ChannelInvites(channelID string, options ...RequestOption) (st
 
 // ChannelInviteCreate creates a new invite for the given channel.
 // channelID   : The ID of a Channel
-// i           : An Invite struct with the values MaxAge, MaxUses and Temporary defined.
-func (s *Session) ChannelInviteCreate(channelID string, i Invite, options ...RequestOption) (st *Invite, err error) {
+// data        : The invite settings. A TargetUsersFile is sent as a multipart upload.
+func (s *Session) ChannelInviteCreate(channelID string, data *ChannelInviteParams, options ...RequestOption) (st *Invite, err error) {
+	if data == nil {
+		data = &ChannelInviteParams{}
+	}
 
-	data := struct {
-		MaxAge    int  `json:"max_age"`
-		MaxUses   int  `json:"max_uses"`
-		Temporary bool `json:"temporary"`
-		Unique    bool `json:"unique"`
-	}{i.MaxAge, i.MaxUses, i.Temporary, i.Unique}
-
-	body, err := s.RequestWithBucketID("POST", EndpointChannelInvites(channelID), data, EndpointChannelInvites(channelID), options...)
+	var body []byte
+	if data.TargetUsersFile != nil {
+		payload, encodeErr := Marshal(data)
+		if encodeErr != nil {
+			return nil, encodeErr
+		}
+		contentType, requestBody, encodeErr := multipartBodyWithFields(map[string]string{"payload_json": string(payload)}, "target_users_file", data.TargetUsersFile)
+		if encodeErr != nil {
+			return nil, encodeErr
+		}
+		body, err = s.RequestRaw("POST", EndpointChannelInvites(channelID), contentType, requestBody, EndpointChannelInvites(channelID), 0, options...)
+	} else {
+		body, err = s.RequestWithBucketID("POST", EndpointChannelInvites(channelID), data, EndpointChannelInvites(channelID), options...)
+	}
 	if err != nil {
 		return
 	}
@@ -2057,6 +2527,30 @@ func (s *Session) ChannelPermissionSet(channelID, targetID string, targetType Pe
 func (s *Session) ChannelPermissionDelete(channelID, targetID string, options ...RequestOption) (err error) {
 
 	_, err = s.RequestWithBucketID("DELETE", EndpointChannelPermission(channelID, targetID), nil, EndpointChannelPermission(channelID, ""), options...)
+	return
+}
+
+func (s *Session) ChannelRecipientAdd(channelID, userID, accessToken, nick string, options ...RequestOption) (err error) {
+	data := struct {
+		AccessToken string `json:"access_token"`
+		Nick        string `json:"nick,omitempty"`
+	}{AccessToken: accessToken, Nick: nick}
+
+	_, err = s.RequestWithBucketID("PUT", EndpointChannelRecipient(channelID, userID), data, EndpointChannelRecipient(channelID, ""), options...)
+	return
+}
+
+func (s *Session) ChannelRecipientRemove(channelID, userID string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("DELETE", EndpointChannelRecipient(channelID, userID), nil, EndpointChannelRecipient(channelID, ""), options...)
+	return
+}
+
+func (s *Session) ChannelVoiceStatusSet(channelID, status string, options ...RequestOption) (err error) {
+	data := struct {
+		Status string `json:"status"`
+	}{Status: status}
+
+	_, err = s.RequestWithBucketID("PUT", EndpointChannelVoiceStatus(channelID), data, EndpointChannelVoiceStatus(channelID), options...)
 	return
 }
 
@@ -2168,6 +2662,77 @@ func (s *Session) InviteDelete(inviteID string, options ...RequestOption) (st *I
 	}
 
 	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) InviteTargetUsers(code string, options ...RequestOption) (userIDs []string, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointInviteTargetUsers(code), nil, EndpointInviteTargetUsers(""), options...)
+	if err != nil {
+		return
+	}
+
+	records, err := csv.NewReader(bytes.NewReader(body)).ReadAll()
+	if err != nil {
+		return
+	}
+	userIDs = make([]string, 0, len(records))
+	for i := range records {
+		if len(records[i]) == 0 || (i == 0 && records[i][0] == "user_id") {
+			continue
+		}
+		userIDs = append(userIDs, records[i][0])
+	}
+	return
+}
+
+func (s *Session) InviteTargetUsersEdit(code string, userIDs []string, options ...RequestOption) (err error) {
+	csvText := "user_id\n" + strings.Join(userIDs, "\n") + "\n"
+	file := &File{Name: "target_users.csv", ContentType: "text/csv", Reader: strings.NewReader(csvText)}
+
+	contentType, body, err := multipartBodyWithFields(nil, "target_users_file", file)
+	if err != nil {
+		return
+	}
+
+	_, err = s.RequestRaw("PUT", EndpointInviteTargetUsers(code), contentType, body, EndpointInviteTargetUsers(""), 0, options...)
+	return
+}
+
+func (s *Session) InviteTargetUsersJobStatus(code string, options ...RequestOption) (st *InviteTargetUsersJobStatus, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointInviteTargetUsersJobStatus(code), nil, EndpointInviteTargetUsersJobStatus(""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) InviteTargetUserAdd(code, userID string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("PUT", EndpointInviteTargetUser(code, userID), nil, EndpointInviteTargetUser("", ""), options...)
+	return
+}
+
+func (s *Session) InviteTargetUserRemove(code, userID string, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("DELETE", EndpointInviteTargetUser(code, userID), nil, EndpointInviteTargetUser("", ""), options...)
+	return
+}
+
+func (s *Session) InviteTargetUsersBulkAdd(code string, userIDs []string, options ...RequestOption) (err error) {
+	data := struct {
+		UserIDs []string `json:"user_ids"`
+	}{UserIDs: userIDs}
+
+	_, err = s.RequestWithBucketID("POST", EndpointInviteTargetUsersBulkAdd(code), data, EndpointInviteTargetUsersBulkAdd(""), options...)
+	return
+}
+
+func (s *Session) InviteTargetUsersBulkDelete(code string, userIDs []string, options ...RequestOption) (err error) {
+	data := struct {
+		UserIDs []string `json:"user_ids"`
+	}{UserIDs: userIDs}
+
+	_, err = s.RequestWithBucketID("POST", EndpointInviteTargetUsersBulkDelete(code), data, EndpointInviteTargetUsersBulkDelete(""), options...)
 	return
 }
 
@@ -2414,6 +2979,9 @@ func (s *Session) webhookExecute(webhookID, token string, wait bool, threadID st
 	if threadID != "" {
 		v.Set("thread_id", threadID)
 	}
+	if data.WithComponents {
+		v.Set("with_components", "true")
+	}
 	if len(v) != 0 {
 		uri += "?" + v.Encode()
 	}
@@ -2459,7 +3027,18 @@ func (s *Session) WebhookThreadExecute(webhookID, token string, wait bool, threa
 // token     : The auth token for the webhook
 // messageID : The ID of message to get
 func (s *Session) WebhookMessage(webhookID, token, messageID string, options ...RequestOption) (message *Message, err error) {
+	return s.webhookMessage(webhookID, token, "", messageID, options...)
+}
+
+func (s *Session) WebhookThreadMessage(webhookID, token, threadID, messageID string, options ...RequestOption) (*Message, error) {
+	return s.webhookMessage(webhookID, token, threadID, messageID, options...)
+}
+
+func (s *Session) webhookMessage(webhookID, token, threadID, messageID string, options ...RequestOption) (message *Message, err error) {
 	uri := EndpointWebhookMessage(webhookID, token, messageID)
+	if threadID != "" {
+		uri += "?thread_id=" + url.QueryEscape(threadID)
+	}
 
 	body, err := s.RequestWithBucketID("GET", uri, nil, EndpointWebhookToken("", ""), options...)
 	if err != nil {
@@ -2476,7 +3055,27 @@ func (s *Session) WebhookMessage(webhookID, token, messageID string, options ...
 // token     : The auth token for the webhook
 // messageID : The ID of message to edit
 func (s *Session) WebhookMessageEdit(webhookID, token, messageID string, data *WebhookEdit, options ...RequestOption) (st *Message, err error) {
-	uri := EndpointWebhookMessage(webhookID, token, messageID)
+	return s.webhookMessageEdit(webhookID, token, "", messageID, data, options...)
+}
+
+func (s *Session) WebhookThreadMessageEdit(webhookID, token, threadID, messageID string, data *WebhookEdit, options ...RequestOption) (*Message, error) {
+	return s.webhookMessageEdit(webhookID, token, threadID, messageID, data, options...)
+}
+
+func (s *Session) webhookMessageEdit(webhookID, token, threadID, messageID string, data *WebhookEdit, options ...RequestOption) (st *Message, err error) {
+	bucketURI := EndpointWebhookMessage(webhookID, token, messageID)
+	uri := bucketURI
+
+	queryParams := url.Values{}
+	if threadID != "" {
+		queryParams.Set("thread_id", threadID)
+	}
+	if data.WithComponents {
+		queryParams.Set("with_components", "true")
+	}
+	if len(queryParams) > 0 {
+		uri += "?" + queryParams.Encode()
+	}
 
 	var response []byte
 	if len(data.Files) > 0 {
@@ -2485,7 +3084,7 @@ func (s *Session) WebhookMessageEdit(webhookID, token, messageID string, data *W
 			return nil, err
 		}
 
-		response, err = s.RequestRaw("PATCH", uri, contentType, body, uri, 0, options...)
+		response, err = s.RequestRaw("PATCH", uri, contentType, body, bucketURI, 0, options...)
 		if err != nil {
 			return nil, err
 		}
@@ -2506,7 +3105,18 @@ func (s *Session) WebhookMessageEdit(webhookID, token, messageID string, data *W
 // token     : The auth token for the webhook
 // messageID : The ID of a message to edit
 func (s *Session) WebhookMessageDelete(webhookID, token, messageID string, options ...RequestOption) (err error) {
+	return s.webhookMessageDelete(webhookID, token, "", messageID, options...)
+}
+
+func (s *Session) WebhookThreadMessageDelete(webhookID, token, threadID, messageID string, options ...RequestOption) error {
+	return s.webhookMessageDelete(webhookID, token, threadID, messageID, options...)
+}
+
+func (s *Session) webhookMessageDelete(webhookID, token, threadID, messageID string, options ...RequestOption) (err error) {
 	uri := EndpointWebhookMessage(webhookID, token, messageID)
+	if threadID != "" {
+		uri += "?thread_id=" + url.QueryEscape(threadID)
+	}
 
 	_, err = s.RequestWithBucketID("DELETE", uri, nil, EndpointWebhookToken("", ""), options...)
 	return
@@ -2843,18 +3453,6 @@ func (s *Session) ThreadMembers(threadID string, limit int, withMember bool, aft
 	return
 }
 
-// ThreadsActive returns all active threads for specified channel.
-func (s *Session) ThreadsActive(channelID string, options ...RequestOption) (threads *ThreadsList, err error) {
-	var body []byte
-	body, err = s.RequestWithBucketID("GET", EndpointChannelActiveThreads(channelID), nil, EndpointChannelActiveThreads(channelID), options...)
-	if err != nil {
-		return
-	}
-
-	err = unmarshal(body, &threads)
-	return
-}
-
 // GuildThreadsActive returns all active threads for specified guild.
 func (s *Session) GuildThreadsActive(guildID string, options ...RequestOption) (threads *ThreadsList, err error) {
 	var body []byte
@@ -3114,37 +3712,38 @@ func (s *Session) ApplicationCommandPermissionsEdit(appID, guildID, cmdID string
 	return
 }
 
-// ApplicationCommandPermissionsBatchEdit edits the permissions of a batch of commands
-// appID       : The Application ID
-// guildID     : The guild ID to batch edit commands of
-// permissions : A list of permissions paired with a command ID, guild ID, and application ID per application command
-//
-// NOTE: This endpoint has been disabled with updates to command permissions (Permissions v2). Please use ApplicationCommandPermissionsEdit instead.
-func (s *Session) ApplicationCommandPermissionsBatchEdit(appID, guildID string, permissions []*GuildApplicationCommandPermissions, options ...RequestOption) (err error) {
-	endpoint := EndpointApplicationCommandsGuildPermissions(appID, guildID)
-
-	_, err = s.RequestWithBucketID("PUT", endpoint, permissions, endpoint, options...)
-	return
-}
-
 // InteractionRespond creates the response to an interaction.
 // interaction : Interaction instance.
 // resp        : Response message data.
 func (s *Session) InteractionRespond(interaction *Interaction, resp *InteractionResponse, options ...RequestOption) error {
-	endpoint := EndpointInteractionResponse(interaction.ID, interaction.Token)
+	_, err := s.sendInteractionResponse(EndpointInteractionResponse(interaction.ID, interaction.Token), resp, options)
+	return err
+}
+
+func (s *Session) InteractionRespondWithResponse(interaction *Interaction, resp *InteractionResponse, options ...RequestOption) (*InteractionCallbackResponse, error) {
+	body, err := s.sendInteractionResponse(EndpointInteractionResponse(interaction.ID, interaction.Token)+"?with_response=true", resp, options)
+	if err != nil {
+		return nil, err
+	}
+
+	var callback *InteractionCallbackResponse
+	err = unmarshal(body, &callback)
+	return callback, err
+}
+
+func (s *Session) sendInteractionResponse(endpoint string, resp *InteractionResponse, options []RequestOption) ([]byte, error) {
+	bucketID := strings.SplitN(endpoint, "?", 2)[0]
 
 	if resp.Data != nil && len(resp.Data.Files) > 0 {
 		contentType, body, err := MultipartBodyWithJSON(resp, resp.Data.Files)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
-		_, err = s.RequestRaw("POST", endpoint, contentType, body, endpoint, 0, options...)
-		return err
+		return s.RequestRaw("POST", endpoint, contentType, body, bucketID, 0, options...)
 	}
 
-	_, err := s.RequestWithBucketID("POST", endpoint, *resp, endpoint, options...)
-	return err
+	return s.RequestWithBucketID("POST", endpoint, *resp, bucketID, options...)
 }
 
 // InteractionResponse gets the response to an interaction.
@@ -3465,10 +4064,10 @@ func (s *Session) AutoModerationRuleDelete(guildID, ruleID string, options ...Re
 
 // ApplicationRoleConnectionMetadata returns application role connection metadata.
 // appID : ID of the application
-func (s *Session) ApplicationRoleConnectionMetadata(appID string) (st []*ApplicationRoleConnectionMetadata, err error) {
+func (s *Session) ApplicationRoleConnectionMetadata(appID string, options ...RequestOption) (st []*ApplicationRoleConnectionMetadata, err error) {
 	endpoint := EndpointApplicationRoleConnectionMetadata(appID)
 	var body []byte
-	body, err = s.RequestWithBucketID("GET", endpoint, nil, endpoint)
+	body, err = s.RequestWithBucketID("GET", endpoint, nil, endpoint, options...)
 	if err != nil {
 		return
 	}
@@ -3480,10 +4079,10 @@ func (s *Session) ApplicationRoleConnectionMetadata(appID string) (st []*Applica
 // ApplicationRoleConnectionMetadataUpdate updates and returns application role connection metadata.
 // appID    : ID of the application
 // metadata : New metadata
-func (s *Session) ApplicationRoleConnectionMetadataUpdate(appID string, metadata []*ApplicationRoleConnectionMetadata) (st []*ApplicationRoleConnectionMetadata, err error) {
+func (s *Session) ApplicationRoleConnectionMetadataUpdate(appID string, metadata []*ApplicationRoleConnectionMetadata, options ...RequestOption) (st []*ApplicationRoleConnectionMetadata, err error) {
 	endpoint := EndpointApplicationRoleConnectionMetadata(appID)
 	var body []byte
-	body, err = s.RequestWithBucketID("PUT", endpoint, metadata, endpoint)
+	body, err = s.RequestWithBucketID("PUT", endpoint, metadata, endpoint, options...)
 	if err != nil {
 		return
 	}
@@ -3494,10 +4093,10 @@ func (s *Session) ApplicationRoleConnectionMetadataUpdate(appID string, metadata
 
 // UserApplicationRoleConnection returns user role connection to the specified application.
 // appID : ID of the application
-func (s *Session) UserApplicationRoleConnection(appID string) (st *ApplicationRoleConnection, err error) {
+func (s *Session) UserApplicationRoleConnection(appID string, options ...RequestOption) (st *ApplicationRoleConnection, err error) {
 	endpoint := EndpointUserApplicationRoleConnection(appID)
 	var body []byte
-	body, err = s.RequestWithBucketID("GET", endpoint, nil, endpoint)
+	body, err = s.RequestWithBucketID("GET", endpoint, nil, endpoint, options...)
 	if err != nil {
 		return
 	}
@@ -3510,16 +4109,87 @@ func (s *Session) UserApplicationRoleConnection(appID string) (st *ApplicationRo
 // UserApplicationRoleConnectionUpdate updates and returns user role connection to the specified application.
 // appID      : ID of the application
 // connection : New ApplicationRoleConnection data
-func (s *Session) UserApplicationRoleConnectionUpdate(appID string, rconn *ApplicationRoleConnection) (st *ApplicationRoleConnection, err error) {
+func (s *Session) UserApplicationRoleConnectionUpdate(appID string, rconn *ApplicationRoleConnection, options ...RequestOption) (st *ApplicationRoleConnection, err error) {
 	endpoint := EndpointUserApplicationRoleConnection(appID)
 	var body []byte
-	body, err = s.RequestWithBucketID("PUT", endpoint, rconn, endpoint)
+	body, err = s.RequestWithBucketID("PUT", endpoint, rconn, endpoint, options...)
 	if err != nil {
 		return
 	}
 
 	err = unmarshal(body, &st)
 	return
+}
+
+func (s *Session) GuildMessagesSearch(guildID string, params *GuildMessagesSearchParams, options ...RequestOption) (*GuildMessagesSearchResult, error) {
+	endpoint := EndpointGuildMessagesSearch(guildID)
+
+	uri := endpoint
+	if params != nil {
+		queryParams := url.Values{}
+		setText := func(key, value string) {
+			if value != "" {
+				queryParams.Set(key, value)
+			}
+		}
+		setNumber := func(key string, value int) {
+			if value > 0 {
+				queryParams.Set(key, strconv.Itoa(value))
+			}
+		}
+		setBool := func(key string, value *bool) {
+			if value != nil {
+				queryParams.Set(key, strconv.FormatBool(*value))
+			}
+		}
+		addEach := func(key string, values []string) {
+			for i := range values {
+				queryParams.Add(key, values[i])
+			}
+		}
+		setNumber("limit", params.Limit)
+		setNumber("offset", params.Offset)
+		setText("max_id", params.MaxID)
+		setText("min_id", params.MinID)
+		if params.Slop != nil {
+			queryParams.Set("slop", strconv.Itoa(*params.Slop))
+		}
+		setText("content", params.Content)
+		addEach("channel_id", params.ChannelIDs)
+		addEach("author_type", params.AuthorTypes)
+		addEach("author_id", params.AuthorIDs)
+		addEach("mentions", params.MentionIDs)
+		addEach("mentions_role_id", params.MentionRoleIDs)
+		setBool("mention_everyone", params.MentionEveryone)
+		addEach("replied_to_user_id", params.RepliedToUserIDs)
+		addEach("replied_to_message_id", params.RepliedToMessageIDs)
+		setBool("pinned", params.Pinned)
+		addEach("has", params.Has)
+		addEach("embed_type", params.EmbedTypes)
+		addEach("embed_provider", params.EmbedProviders)
+		addEach("link_hostname", params.LinkHostnames)
+		addEach("attachment_filename", params.AttachmentFilenames)
+		addEach("attachment_extension", params.AttachmentExtensions)
+		setText("sort_by", params.SortBy)
+		setText("sort_order", params.SortOrder)
+		setBool("include_nsfw", params.IncludeNSFW)
+		if len(queryParams) > 0 {
+			uri += "?" + queryParams.Encode()
+		}
+	}
+
+	body, err := s.RequestWithBucketID("GET", uri, nil, endpoint, options...)
+	if err != nil {
+		var restErr *RESTError
+		if errors.As(err, &restErr) && restErr.Response != nil && restErr.Response.StatusCode == http.StatusAccepted {
+			return nil, ErrGuildMessagesNotIndexed
+		}
+		return nil, err
+	}
+
+	var result *GuildMessagesSearchResult
+	err = unmarshal(body, &result)
+	return result, err
 }
 
 // ----------------------------------------------------------------------
@@ -3530,11 +4200,23 @@ func (s *Session) UserApplicationRoleConnectionUpdate(appID string, rconn *Appli
 // channelID : ID of the channel.
 // messageID : ID of the message.
 // answerID  : ID of the answer.
-func (s *Session) PollAnswerVoters(channelID, messageID string, answerID int) (voters []*User, err error) {
+func (s *Session) PollAnswerVoters(channelID, messageID string, answerID int, after string, limit int, options ...RequestOption) (voters []*User, err error) {
 	endpoint := EndpointPollAnswerVoters(channelID, messageID, answerID)
 
+	uri := endpoint
+	queryParams := url.Values{}
+	if after != "" {
+		queryParams.Set("after", after)
+	}
+	if limit > 0 {
+		queryParams.Set("limit", strconv.Itoa(limit))
+	}
+	if len(queryParams) > 0 {
+		uri += "?" + queryParams.Encode()
+	}
+
 	var body []byte
-	body, err = s.RequestWithBucketID("GET", endpoint, nil, endpoint)
+	body, err = s.RequestWithBucketID("GET", uri, nil, endpoint, options...)
 	if err != nil {
 		return
 	}
@@ -3555,11 +4237,11 @@ func (s *Session) PollAnswerVoters(channelID, messageID string, answerID int) (v
 // PollExpire expires poll on the specified message.
 // channelID : ID of the channel.
 // messageID : ID of the message.
-func (s *Session) PollExpire(channelID, messageID string) (msg *Message, err error) {
+func (s *Session) PollExpire(channelID, messageID string, options ...RequestOption) (msg *Message, err error) {
 	endpoint := EndpointPollExpire(channelID, messageID)
 
 	var body []byte
-	body, err = s.RequestWithBucketID("POST", endpoint, nil, endpoint)
+	body, err = s.RequestWithBucketID("POST", endpoint, nil, endpoint, options...)
 	if err != nil {
 		return
 	}
@@ -3574,10 +4256,10 @@ func (s *Session) PollExpire(channelID, messageID string) (msg *Message, err err
 
 // SKUs returns all SKUs for a given application.
 // appID : The ID of the application.
-func (s *Session) SKUs(appID string) (skus []*SKU, err error) {
+func (s *Session) SKUs(appID string, options ...RequestOption) (skus []*SKU, err error) {
 	endpoint := EndpointApplicationSKUs(appID)
 
-	body, err := s.RequestWithBucketID("GET", endpoint, nil, endpoint)
+	body, err := s.RequestWithBucketID("GET", endpoint, nil, endpoint, options...)
 	if err != nil {
 		return
 	}
@@ -3614,6 +4296,9 @@ func (s *Session) Entitlements(appID string, filterOptions *EntitlementFilterOpt
 		}
 		if filterOptions.ExcludeEnded {
 			queryParams.Set("exclude_ended", "true")
+		}
+		if filterOptions.ExcludeDeleted != nil {
+			queryParams.Set("exclude_deleted", strconv.FormatBool(*filterOptions.ExcludeDeleted))
 		}
 	}
 
@@ -3699,5 +4384,82 @@ func (s *Session) Subscription(skuID, subscriptionID, userID string, options ...
 	}
 
 	err = unmarshal(body, &subscription)
+	return
+}
+
+// UserVoiceState returns the voice state of the current user (the bot) in a guild.
+// guildID : The ID of the guild.
+// userID  : The ID of the user.
+// Note: Using @me will return the bot's voice state for the given guild.
+func (s *Session) UserVoiceState(guildID string, userID string, options ...RequestOption) (state *VoiceState, err error) {
+	endpoint := EndpointGuildMemberVoiceState(guildID, userID)
+
+	body, err := s.RequestWithBucketID("GET", endpoint, nil, endpoint, options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &state)
+	return
+}
+
+func (s *Session) CurrentUserVoiceStateEdit(guildID string, data *CurrentUserVoiceStateParams, options ...RequestOption) (err error) {
+	endpoint := EndpointGuildMemberVoiceState(guildID, "@me")
+	_, err = s.RequestWithBucketID("PATCH", endpoint, data, endpoint, options...)
+	return
+}
+
+func (s *Session) UserVoiceStateEdit(guildID, userID string, data *UserVoiceStateParams, options ...RequestOption) (err error) {
+	_, err = s.RequestWithBucketID("PATCH", EndpointGuildMemberVoiceState(guildID, userID), data, EndpointGuildMemberVoiceState(guildID, ""), options...)
+	return
+}
+
+func (s *Session) CurrentApplication(options ...RequestOption) (st *Application, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointApplication("@me"), nil, EndpointApplication("@me"), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) CurrentApplicationEdit(data *CurrentApplicationParams, options ...RequestOption) (st *Application, err error) {
+	body, err := s.RequestWithBucketID("PATCH", EndpointApplication("@me"), data, EndpointApplication("@me"), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) ApplicationActivityInstance(appID, instanceID string, options ...RequestOption) (st *ActivityInstance, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointApplicationActivityInstance(appID, instanceID), nil, EndpointApplicationActivityInstance(appID, ""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) OAuth2CurrentAuthorization(options ...RequestOption) (st *OAuth2Authorization, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointOAuth2Me, nil, EndpointOAuth2Me, options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
+	return
+}
+
+func (s *Session) Entitlement(appID, entitlementID string, options ...RequestOption) (st *Entitlement, err error) {
+	body, err := s.RequestWithBucketID("GET", EndpointEntitlement(appID, entitlementID), nil, EndpointEntitlement(appID, ""), options...)
+	if err != nil {
+		return
+	}
+
+	err = unmarshal(body, &st)
 	return
 }
