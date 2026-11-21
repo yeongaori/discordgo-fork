@@ -3547,6 +3547,7 @@ const (
 	PermissionModerateMembers = 1 << 40
 
 	PermissionAllText = PermissionViewChannel |
+		PermissionAddReactions |
 		PermissionSendMessages |
 		PermissionSendTTSMessages |
 		PermissionManageMessages |
@@ -3567,6 +3568,7 @@ const (
 		PermissionPinMessages |
 		PermissionBypassSlowmode
 	PermissionAllVoice = PermissionViewChannel |
+		PermissionVoiceStreamVideo |
 		PermissionVoiceConnect |
 		PermissionVoiceSpeak |
 		PermissionVoiceMuteMembers |
@@ -3585,7 +3587,8 @@ const (
 		PermissionManageChannels |
 		PermissionAddReactions |
 		PermissionViewAuditLogs |
-		PermissionVoiceRequestToSpeak
+		PermissionVoiceRequestToSpeak |
+		PermissionManageWebhooks
 	PermissionAll = PermissionAllChannel |
 		PermissionKickMembers |
 		PermissionBanMembers |
