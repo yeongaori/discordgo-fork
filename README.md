@@ -6,3 +6,5 @@ Original repo of this project: [bwmarrin/discordgo](https://github.com/bwmarrin/
 
 
 This fork focuses on stability and simply “working well.”
+
+This repository adds features that are not yet implemented in [bwmarrin/discordgo](https://github.com/bwmarrin/discordgo).
