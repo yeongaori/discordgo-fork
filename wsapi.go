@@ -312,7 +312,7 @@ func (s *Session) listen(wsConn *websocket.Conn, listening <-chan interface{}) {
 				s.log(LogWarning, "error reading from gateway %s websocket, %s", s.gateway, err)
 				// There has been an error reading, close the websocket so that
 				// OnDisconnect event is emitted.
-				err := s.closeGateway(websocket.CloseNormalClosure)
+				err := s.closeGateway(websocket.CloseServiceRestart)
 				if err != nil {
 					s.log(LogWarning, "error closing session connection, %s", err)
 				}
@@ -391,7 +391,7 @@ func (s *Session) heartbeat(wsConn *websocket.Conn, listening <-chan interface{}
 			} else {
 				s.log(LogError, "haven't gotten a heartbeat ACK in %v, triggering a reconnection", time.Now().UTC().Sub(last))
 			}
-			s.closeGateway(websocket.CloseNormalClosure)
+			s.closeGateway(websocket.CloseServiceRestart)
 			s.reconnect()
 			return
 		}
@@ -1094,7 +1094,14 @@ func (s *Session) Close() error {
 func (s *Session) CloseWithCode(closeCode int) (err error) {
 	s.closeRequested.Store(true)
 	s.cancelHandshake()
-	return s.closeGateway(closeCode)
+	err = s.closeGateway(closeCode)
+
+	if closeCode == websocket.CloseNormalClosure || closeCode == websocket.CloseGoingAway {
+		s.Lock()
+		s.discardResumeState()
+		s.Unlock()
+	}
+	return
 }
 
 func (s *Session) closeGateway(closeCode int) (err error) {
