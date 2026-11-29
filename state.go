@@ -1110,6 +1110,9 @@ func (s *State) VoiceState(guildID, userID string) (*VoiceState, error) {
 		return nil, err
 	}
 
+	s.RLock()
+	defer s.RUnlock()
+
 	for _, state := range guild.VoiceStates {
 		if state.UserID == userID {
 			return state, nil
